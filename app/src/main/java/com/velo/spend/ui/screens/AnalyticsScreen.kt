@@ -710,24 +710,38 @@ fun AnalyticsScreen(
                 VeloCard {
                     Column(modifier = Modifier.padding(18.dp)) {
                         if (focusedMonth != null) {
+                            val barPeriodLabel = if (pdEnabled && pdDay > 1) {
+                                PaydayCycle.formatCycleTitle(focusedMonth.monthIso, true, pdDay, pdShift)
+                            } else {
+                                formatShortMonth(focusedMonth.monthIso)
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(theme.elevatedSurface)
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(formatShortMonth(focusedMonth.monthIso), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = barPeriodLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Text(
                                     "In ${if (hide) "••" else formatCompactVnd(focusedMonth.income)}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = theme.incomeColor
+                                    color = theme.incomeColor,
+                                    maxLines = 1
                                 )
                                 Text(
                                     "Out ${if (hide) "••" else formatCompactVnd(focusedMonth.expense)}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = theme.expenseColor
+                                    color = theme.expenseColor,
+                                    maxLines = 1
                                 )
                             }
                             Spacer(Modifier.height(12.dp))
@@ -747,7 +761,17 @@ fun AnalyticsScreen(
         // Interactive Scrubbable Net Worth Trajectory
         if (netWorthPoints.size >= 2) {
             item(key = "trajectory") {
-                val activePoint = state.netWorthHistory[(selectedLineIdx ?: state.netWorthHistory.lastIndex).coerceIn(0, state.netWorthHistory.lastIndex)]
+                val activeIdx = (selectedLineIdx ?: state.netWorthHistory.lastIndex)
+                    .coerceIn(0, state.netWorthHistory.lastIndex)
+                val activePoint = state.netWorthHistory[activeIdx]
+                val prevPoint = state.netWorthHistory.getOrNull(activeIdx - 1)
+                val cycleDelta = prevPoint?.let { activePoint.balance - it.balance }
+                val isCurrentCyclePoint = activePoint.monthIso == state.currentMonthIso
+                val periodTitle = remember(activePoint.monthIso, pdEnabled, pdDay, pdShift, isCurrentCyclePoint) {
+                    val base = PaydayCycle.formatCycleTitle(activePoint.monthIso, pdEnabled, pdDay, pdShift)
+                    val prefix = if (isCurrentCyclePoint) "NOW · " else "END OF "
+                    "$prefix$base".uppercase(Locale.US)
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader("Net Worth Trajectory · Drag to scrub")
                     VeloCard {
@@ -757,11 +781,13 @@ fun AnalyticsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.Bottom
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        formatMonthTitle(activePoint.monthIso).uppercase(),
+                                        text = periodTitle,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     VeloMoneyText(
@@ -771,6 +797,33 @@ fun AnalyticsScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                }
+                                if (cycleDelta != null) {
+                                    val deltaColor = when {
+                                        cycleDelta > 0L -> theme.incomeColor
+                                        cycleDelta < 0L -> theme.expenseColor
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    val deltaText = when {
+                                        hide -> "••••"
+                                        cycleDelta > 0L -> "+${formatCompactVnd(cycleDelta)}"
+                                        cycleDelta < 0L -> formatCompactVnd(cycleDelta)
+                                        else -> "0 ₫"
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Surface(
+                                        color = deltaColor.copy(alpha = 0.13f),
+                                        shape = CircleShape
+                                    ) {
+                                        Text(
+                                            text = deltaText,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = deltaColor,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
