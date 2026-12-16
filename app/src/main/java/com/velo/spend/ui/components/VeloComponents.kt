@@ -31,12 +31,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CallReceived
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Apartment
@@ -76,6 +79,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,6 +97,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -100,10 +106,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -1299,6 +1310,239 @@ fun CalculatorNumpad(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Formats a raw integer string (with optional leading '-') using US-style thousands commas. */
+fun formatRawIntegerWithCommas(raw: String): String {
+    if (raw.isEmpty()) return ""
+    val negative = raw.startsWith("-")
+    val digits = if (negative) raw.substring(1) else raw
+    if (digits.length <= 3) return raw
+    val sb = StringBuilder(raw.length + digits.length / 3)
+    if (negative) sb.append('-')
+    val firstGroup = ((digits.length - 1) % 3) + 1
+    for (i in digits.indices) {
+        if (i >= firstGroup && (i - firstGroup) % 3 == 0) {
+            sb.append(',')
+        }
+        sb.append(digits[i])
+    }
+    return sb.toString()
+}
+
+/** Strips non-digits (preserving optional leading '-'), removes redundant leading zeros, and caps digit count. */
+fun sanitizeMoneyInput(
+    raw: String,
+    maxDigits: Int = 12,
+    allowNegative: Boolean = false
+): String {
+    val isNeg = allowNegative && raw.trimStart().startsWith("-")
+    val digitsOnly = raw.filter(Char::isDigit).take(maxDigits)
+    val normalizedDigits = if (digitsOnly.length > 1) {
+        digitsOnly.trimStart('0').ifEmpty { "0" }
+    } else {
+        digitsOnly
+    }
+    return if (isNeg) "-$normalizedDigits" else normalizedDigits
+}
+
+/**
+ * Live thousands-separator visual transformation for raw integer strings (with optional leading '-').
+ * Keeps cursor placement and backspacing exact across inserted commas.
+ */
+object ThousandsSeparatorVisualTransformation : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val original = text.text
+        val formatted = formatRawIntegerWithCommas(original)
+        if (formatted == original) {
+            return TransformedText(AnnotatedString(formatted), OffsetMapping.Identity)
+        }
+        val negative = original.startsWith("-")
+        val signOffset = if (negative) 1 else 0
+        val digitCount = original.length - signOffset
+        val firstGroup = ((digitCount - 1) % 3) + 1
+
+        val mapping = object : OffsetMapping {
+            override fun originalToTransformed(offset: Int): Int {
+                val clamped = offset.coerceIn(0, original.length)
+                if (clamped <= signOffset) return clamped
+                val d = clamped - signOffset
+                val prevDigitIdx = d - 1
+                val commasBefore = if (prevDigitIdx < firstGroup) 0 else 1 + (prevDigitIdx - firstGroup) / 3
+                return (signOffset + d + commasBefore).coerceIn(0, formatted.length)
+            }
+
+            override fun transformedToOriginal(offset: Int): Int {
+                val clamped = offset.coerceIn(0, formatted.length)
+                var count = 0
+                for (i in 0 until clamped) {
+                    if (formatted[i] != ',') count++
+                }
+                return count.coerceIn(0, original.length)
+            }
+        }
+        return TransformedText(AnnotatedString(formatted), mapping)
+    }
+}
+
+/**
+ * Outlined numeric input with live thousands commas, currency suffix, and an optional '+000' shortcut for VND.
+ */
+@Composable
+fun VeloMoneyOutlinedField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    currency: String = "VND",
+    maxDigits: Int = 12,
+    allowNegative: Boolean = false,
+    isError: Boolean = false,
+    showTripleZeroShortcut: Boolean = true,
+    shape: Shape = OutlinedTextFieldDefaults.shape
+) {
+    val haptic = LocalHapticFeedback.current
+    val theme = LocalVeloTheme.current
+    val digitsOnly = value.filter(Char::isDigit)
+    val canAppendTripleZero = showTripleZeroShortcut &&
+        currency.equals("VND", ignoreCase = true) &&
+        digitsOnly.isNotEmpty() &&
+        digitsOnly != "0" &&
+        digitsOnly.length + 3 <= maxDigits
+
+    OutlinedTextField(
+        value = value,
+        onValueChange = { raw ->
+            onValueChange(sanitizeMoneyInput(raw, maxDigits = maxDigits, allowNegative = allowNegative))
+        },
+        label = { Text(label) },
+        placeholder = { Text("0") },
+        suffix = {
+            Text(
+                text = currencySymbol(currency),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        trailingIcon = if (showTripleZeroShortcut && currency.equals("VND", ignoreCase = true)) {
+            {
+                Surface(
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = canAppendTripleZero) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onValueChange(
+                                sanitizeMoneyInput(
+                                    value + "000",
+                                    maxDigits = maxDigits,
+                                    allowNegative = allowNegative
+                                )
+                            )
+                        },
+                    color = if (canAppendTripleZero) MaterialTheme.colorScheme.primaryContainer else theme.recessedSurface,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "+000",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (canAppendTripleZero) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                        },
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        } else null,
+        visualTransformation = ThousandsSeparatorVisualTransformation,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        isError = isError,
+        singleLine = true,
+        shape = shape,
+        modifier = modifier.fillMaxWidth()
+    )
+}
+
+/**
+ * Compact cycle switcher pill (`<  Cycle  >`).
+ * Direction matches chronological timelines everywhere: left = older (-1), right = newer (+1).
+ * Tapping the center label while on a non-current cycle jumps back to the current cycle.
+ */
+@Composable
+fun VeloCycleArrowBar(
+    title: String,
+    isCurrentCycle: Boolean,
+    onShiftMonth: (Long) -> Unit,
+    onJumpCurrent: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalVeloTheme.current
+    Surface(
+        modifier = modifier,
+        color = theme.recessedSurface,
+        shape = CircleShape
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable { onShiftMonth(-1) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.ChevronLeft,
+                    contentDescription = "Previous cycle",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = !isCurrentCycle) { onJumpCurrent() }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                if (!isCurrentCycle) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isCurrentCycle) FontWeight.Medium else FontWeight.SemiBold,
+                    color = if (isCurrentCycle) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable { onShiftMonth(1) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = "Next cycle",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

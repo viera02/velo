@@ -47,6 +47,7 @@ import com.velo.spend.ui.components.MonthlyBarPoint
 import com.velo.spend.ui.components.SectionHeader
 import com.velo.spend.ui.components.TrendLineChart
 import com.velo.spend.ui.components.VeloCard
+import com.velo.spend.ui.components.VeloCycleArrowBar
 import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloMoneyText
 import com.velo.spend.ui.components.VeloSegmentedControl
@@ -65,6 +66,8 @@ import kotlin.math.roundToInt
 @Composable
 fun AnalyticsScreen(
     state: VeloUiState,
+    onSelectMonth: (String) -> Unit = {},
+    onShiftMonth: (Long) -> Unit = {},
     onInspectCategory: (String) -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
@@ -252,7 +255,7 @@ fun AnalyticsScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     "Reports",
@@ -260,10 +263,11 @@ fun AnalyticsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (range == "month") {
-                    Text(
-                        state.selectedCycleTitle.ifBlank { formatMonthTitle(state.selectedMonth) },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    VeloCycleArrowBar(
+                        title = state.selectedCycleTitle.ifBlank { formatMonthTitle(state.selectedMonth) },
+                        isCurrentCycle = state.selectedMonth == state.currentMonthIso,
+                        onShiftMonth = onShiftMonth,
+                        onJumpCurrent = { onSelectMonth(state.currentMonthIso) }
                     )
                 }
             }

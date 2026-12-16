@@ -13,7 +13,8 @@ val keystoreProperties = Properties().apply {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
-val hasReleaseSigning = keystorePropertiesFile.exists() &&
+val hasReleaseSigning = !project.hasProperty("useDebugSigning") &&
+    keystorePropertiesFile.exists() &&
     !keystoreProperties.getProperty("storeFile").isNullOrBlank() &&
     !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
     !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&

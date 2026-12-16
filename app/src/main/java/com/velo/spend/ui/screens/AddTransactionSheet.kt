@@ -26,6 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +36,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
@@ -83,6 +91,7 @@ import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.ui.components.CalculatorNumpad
 import com.velo.spend.ui.components.CategoryBadge
+import com.velo.spend.ui.components.VeloMoneyOutlinedField
 import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloSegmentedControl
 import com.velo.spend.ui.components.currencySymbol
@@ -231,6 +240,22 @@ fun AddTransactionSheet(
     val transferValid = type != "transfer" || (state.wallets.size > 1 && toWalletId != walletId)
     val feeVal = if (type == "transfer" && editing == null) (transferFeeText.toLongOrNull() ?: 0L) else 0L
 
+    val outerScrollState = rememberScrollState()
+    val blockSheetDragConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset = Offset(0f, available.y)
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity
+            ): Velocity = Velocity(0f, available.y)
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -258,7 +283,7 @@ fun AddTransactionSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(outerScrollState, enabled = !showAllCategories),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
             // Compact Header
@@ -296,6 +321,7 @@ fun AddTransactionSheet(
                         selectedCategory = state.expenseCategoriesByFreq.firstOrNull()?.name ?: "Food & Beverage"
                     } else if (key == "transfer") {
                         selectedCategory = "Transfer"
+                        showAllCategories = false
                     }
                 }
             )
@@ -419,56 +445,104 @@ fun AddTransactionSheet(
                     }
                 }
 
-                AnimatedVisibility(visible = showAllCategories) {
+                if (showAllCategories) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(170.dp)
-                            .verticalScroll(rememberScrollState())
-                            .clip(RoundedCornerShape(14.dp))
+                            .nestedScroll(blockSheetDragConnection)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.background)
-                            .border(0.5.dp, theme.hairline, RoundedCornerShape(14.dp))
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .border(0.5.dp, theme.hairline, RoundedCornerShape(16.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            categoriesForType.forEach { cat ->
+                            Text(
+                                text = "ALL CATEGORIES",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .border(0.5.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                                        .clickable { showNewCatDialog = true },
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                    shape = CircleShape
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text("New", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { showAllCategories = false },
+                                    color = theme.elevatedSurface,
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = "Done",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(2),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(310.dp)
+                                .nestedScroll(blockSheetDragConnection),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(categoriesForType, key = { it.id }) { cat ->
                                 val selected = selectedCategory == cat.name
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface)
-                                        .border(0.5.dp, if (selected) MaterialTheme.colorScheme.primary else theme.hairline, RoundedCornerShape(10.dp))
+                                        .border(
+                                            width = if (selected) 1.dp else 0.5.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else theme.hairline,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
                                         .clickable {
                                             selectedCategory = cat.name
                                             categoryManuallyPicked = true
                                             showAllCategories = false
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    CategoryBadge(iconKey = cat.iconKey, colorHex = cat.colorHex, size = 20.dp)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(cat.name, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .border(0.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
-                                    .clickable { showNewCatDialog = true },
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("New", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    CategoryBadge(iconKey = cat.iconKey, colorHex = cat.colorHex, size = 24.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = cat.name,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
@@ -599,14 +673,13 @@ fun AddTransactionSheet(
                             }
                         }
                         if (editing == null) {
-                            OutlinedTextField(
+                            VeloMoneyOutlinedField(
                                 value = transferFeeText,
-                                onValueChange = { transferFeeText = it.filter(Char::isDigit).take(10) },
-                                label = { Text("Transfer / ATM fee (optional, $currentWalletCurrency)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                onValueChange = { transferFeeText = it },
+                                label = "Transfer / ATM fee (optional, $currentWalletCurrency)",
+                                currency = currentWalletCurrency,
+                                maxDigits = 10,
+                                shape = RoundedCornerShape(12.dp)
                             )
                         }
                     } else if (type == "transfer") {
@@ -677,6 +750,7 @@ fun AddTransactionSheet(
                 }
             }
 
+            if (!showAllCategories) {
             // 1-Tap Frequent Habit Templates (only when starting a fresh expense!)
             if (editing == null && prefillAlert == null && type == "expense" && expr.isEmpty() && note.isEmpty() && state.quickTemplates.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -732,6 +806,7 @@ fun AddTransactionSheet(
 
             // Tactile Minimalist Calculator Keypad
             CalculatorNumpad(expression = expr, onExpressionChange = { expr = it })
+            }
             }
 
             // Sticky Primary Save CTA (Always pinned cleanly at bottom!)

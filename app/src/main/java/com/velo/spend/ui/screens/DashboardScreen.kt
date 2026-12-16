@@ -87,6 +87,7 @@ import com.velo.spend.ui.components.SectionHeader
 import com.velo.spend.ui.components.VeloBrandMark
 import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.VeloHairline
+import com.velo.spend.ui.components.VeloMoneyOutlinedField
 import com.velo.spend.ui.components.VeloMoneyText
 import com.velo.spend.ui.components.VeloProgressBar
 import com.velo.spend.ui.components.VeloVerticalHairline
@@ -1337,21 +1338,14 @@ fun WalletEditorDialog(
                     }
                 }
 
-                OutlinedTextField(
+                VeloMoneyOutlinedField(
                     value = balanceText,
-                    onValueChange = { raw ->
-                        val cleaned = buildString {
-                            raw.forEachIndexed { idx, ch ->
-                                if (ch.isDigit() || (ch == '-' && idx == 0)) append(ch)
-                            }
-                        }
-                        balanceText = cleaned.take(15)
-                    },
-                    label = { Text(if (existing == null) "Starting balance" else "Current balance") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    isError = balanceText.isNotEmpty() && parsedBal == null,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    onValueChange = { balanceText = it },
+                    label = if (existing == null) "Starting balance" else "Current balance",
+                    currency = currency,
+                    maxDigits = 14,
+                    allowNegative = true,
+                    isError = balanceText.isNotEmpty() && parsedBal == null
                 )
                 if (balanceChanged) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

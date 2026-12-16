@@ -338,6 +338,14 @@ private fun VeloMainScaffold(
                 )
                 "analytics" -> AnalyticsScreen(
                     state = state,
+                    onSelectMonth = { ym ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.selectMonth(ym)
+                    },
+                    onShiftMonth = { delta ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.shiftMonth(delta)
+                    },
                     onInspectCategory = { catName ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         ledgerCategoryFilter = catName
@@ -346,6 +354,14 @@ private fun VeloMainScaffold(
                 )
                 "planning" -> PlanningScreen(
                     state = state,
+                    onSelectMonth = { ym ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.selectMonth(ym)
+                    },
+                    onShiftMonth = { delta ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.shiftMonth(delta)
+                    },
                     onSaveBudget = viewModel::saveBudget,
                     onDeleteBudget = viewModel::deleteBudget,
                     onSaveRecurring = viewModel::saveRecurring,

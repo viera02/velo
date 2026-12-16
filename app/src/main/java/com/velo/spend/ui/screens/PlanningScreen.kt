@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -49,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.velo.spend.data.model.BudgetEntity
@@ -58,6 +56,8 @@ import com.velo.spend.data.model.RecurringEntity
 import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.ui.components.VeloCard
+import com.velo.spend.ui.components.VeloCycleArrowBar
+import com.velo.spend.ui.components.VeloMoneyOutlinedField
 import com.velo.spend.ui.components.VeloMoneyText
 import com.velo.spend.ui.components.VeloProgressBar
 import com.velo.spend.ui.components.VeloSegmentedControl
@@ -73,6 +73,8 @@ import kotlin.math.roundToInt
 @Composable
 fun PlanningScreen(
     state: VeloUiState,
+    onSelectMonth: (String) -> Unit,
+    onShiftMonth: (Long) -> Unit,
     onSaveBudget: (BudgetEntity) -> Unit,
     onDeleteBudget: (BudgetEntity) -> Unit,
     onSaveRecurring: (RecurringEntity) -> Unit,
@@ -177,6 +179,26 @@ fun PlanningScreen(
         ) {
             when (section) {
                 "budgets" -> {
+                    val isCurrentCycle = state.selectedMonth == state.currentMonthIso
+                    item(key = "budget_cycle_bar") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (state.settings.paydayCycleEnabled) "CYCLE" else "MONTH",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            VeloCycleArrowBar(
+                                title = state.selectedCycleTitle.ifBlank { formatMonthTitle(state.selectedMonth) },
+                                isCurrentCycle = isCurrentCycle,
+                                onShiftMonth = onShiftMonth,
+                                onJumpCurrent = { onSelectMonth(state.currentMonthIso) }
+                            )
+                        }
+                    }
                     if (state.budgets.isEmpty()) {
                         item {
                             VeloCard {
@@ -243,7 +265,6 @@ fun PlanningScreen(
                             }
                         }
                     }
-                    val isCurrentCycle = state.selectedMonth == state.currentMonthIso
                     items(state.budgets, key = { it.id }) { b ->
                         val excludedSet = if (b.categoryName == null) b.excludedSet() else emptySet()
                         val spent = if (b.categoryName == null) {
@@ -342,8 +363,11 @@ fun PlanningScreen(
                                 val remaining = b.limitAmount - spent
                                 Spacer(Modifier.height(3.dp))
                                 Text(
-                                    text = if (remaining >= 0) "${formatMoney(remaining, "VND", hide)} left · ${state.daysLeftInMonth}d remaining"
-                                    else "Over budget by ${formatMoney(-remaining, "VND", hide)}",
+                                    text = when {
+                                        remaining >= 0 && isCurrentCycle -> "${formatMoney(remaining, "VND", hide)} left · ${state.daysLeftInMonth}d remaining"
+                                        remaining >= 0 -> "${formatMoney(remaining, "VND", hide)} left"
+                                        else -> "Over budget by ${formatMoney(-remaining, "VND", hide)}"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (remaining >= 0) MaterialTheme.colorScheme.onSurfaceVariant else theme.expenseColor
                                 )
@@ -598,13 +622,11 @@ fun PlanningScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
+                    VeloMoneyOutlinedField(
                         value = limit,
-                        onValueChange = { limit = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Monthly limit (VND)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        onValueChange = { limit = it },
+                        label = "Monthly limit (VND)",
+                        currency = "VND"
                     )
                     Text(
                         "SCOPE",
@@ -712,14 +734,23 @@ fun PlanningScreen(
             },
             title = { Text(if (existingR == null) "New Recurring Bill" else "Edit Recurring Bill") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Title (e.g. Netflix, Gym)") }, singleLine = true)
+                val pickedWalletCurrency = state.walletsById[pickedWalletId]?.currency ?: "VND"
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Title (e.g. Netflix, Gym)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    VeloMoneyOutlinedField(
                         value = amt,
-                        onValueChange = { amt = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Amount (VND)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
+                        onValueChange = { amt = it },
+                        label = "Amount ($pickedWalletCurrency)",
+                        currency = pickedWalletCurrency
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(listOf("weekly", "monthly", "yearly")) { f ->
@@ -802,13 +833,18 @@ fun PlanningScreen(
                         FilterChip(selected = direction == "i_owe", onClick = { direction = "i_owe" }, label = { Text("I Owe") })
                         FilterChip(selected = direction == "owe_me", onClick = { direction = "owe_me" }, label = { Text("Owes Me") })
                     }
-                    OutlinedTextField(value = person, onValueChange = { person = it }, label = { Text("Person / Lender") }, singleLine = true)
                     OutlinedTextField(
+                        value = person,
+                        onValueChange = { person = it },
+                        label = { Text("Person / Lender") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    VeloMoneyOutlinedField(
                         value = amt,
-                        onValueChange = { amt = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Total amount (VND)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
+                        onValueChange = { amt = it },
+                        label = "Total amount (VND)",
+                        currency = "VND"
                     )
                 }
             },
@@ -863,13 +899,18 @@ fun PlanningScreen(
             title = { Text(if (existingG == null) "New Savings Goal" else "Edit Savings Goal") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Goal name") }, singleLine = true)
                     OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Goal name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    VeloMoneyOutlinedField(
                         value = target,
-                        onValueChange = { target = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Target amount (VND)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true
+                        onValueChange = { target = it },
+                        label = "Target amount (VND)",
+                        currency = "VND"
                     )
                 }
             },
@@ -921,13 +962,12 @@ fun PlanningScreen(
             title = { Text("Record Payment · ${debt.personName}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    VeloMoneyOutlinedField(
                         value = payAmt,
-                        onValueChange = { payAmt = it.filter(Char::isDigit).take(12) },
-                        label = { Text("Amount (max ${formatMoney(remaining)})") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = parsed > remaining,
-                        singleLine = true
+                        onValueChange = { payAmt = it },
+                        label = "Amount (max ${formatMoney(remaining)})",
+                        currency = "VND",
+                        isError = parsed > remaining
                     )
                     if (state.wallets.size > 1) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -963,12 +1003,11 @@ fun PlanningScreen(
             onDismissRequest = { contributingGoal = null },
             title = { Text("Contribute · ${goal.name}") },
             text = {
-                OutlinedTextField(
+                VeloMoneyOutlinedField(
                     value = addAmt,
-                    onValueChange = { addAmt = it.filter(Char::isDigit).take(12) },
-                    label = { Text("Amount (VND)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
+                    onValueChange = { addAmt = it },
+                    label = "Amount (VND)",
+                    currency = "VND"
                 )
             },
             confirmButton = {

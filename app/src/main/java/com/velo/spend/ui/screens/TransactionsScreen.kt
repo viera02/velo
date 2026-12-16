@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -148,16 +150,25 @@ fun TransactionsScreen(
                     tint = if (query.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
                 )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val isCurrentCycle = state.selectedMonth == state.currentMonthIso
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = query.isBlank() && !isCurrentCycle) {
+                        onSelectMonth(state.currentMonthIso)
+                    }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 Text(
                     text = if (query.isNotBlank()) "All-Time Search" else state.selectedCycleTitle.ifBlank { formatMonthTitle(state.selectedMonth) },
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "${filtered.size} entries",
+                    text = if (query.isBlank() && !isCurrentCycle) "${filtered.size} entries · Tap for current" else "${filtered.size} entries",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (query.isBlank() && !isCurrentCycle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(
@@ -172,12 +183,38 @@ fun TransactionsScreen(
             }
         }
 
-        // Quick 1-Tap Borderless Month Pill Strip with soft right-edge fade
+        // Chronological 1-Tap Cycle Pill Strip (oldest left -> newest right, aligned with < / > arrows)
         if (query.isBlank() && state.availableMonths.size > 1) {
+            val monthListState = rememberLazyListState()
+            var hasInitialMonthScroll by remember { mutableStateOf(false) }
+            LaunchedEffect(state.selectedMonth, state.availableMonths) {
+                val idx = state.availableMonths.indexOf(state.selectedMonth)
+                if (idx >= 0) {
+                    if (!hasInitialMonthScroll) {
+                        hasInitialMonthScroll = true
+                        monthListState.scrollToItem(idx)
+                    } else {
+                        val visible = monthListState.layoutInfo.visibleItemsInfo
+                        val itemInfo = visible.firstOrNull { it.index == idx }
+                        val viewportWidth = monthListState.layoutInfo.viewportEndOffset - monthListState.layoutInfo.viewportStartOffset
+                        val fullyVisible = itemInfo != null &&
+                            itemInfo.offset >= 0 &&
+                            (itemInfo.offset + itemInfo.size) <= viewportWidth
+                        if (!fullyVisible) {
+                            val target = when {
+                                itemInfo == null || itemInfo.offset < 0 -> (idx - 1).coerceAtLeast(0)
+                                else -> (idx - 2).coerceAtLeast(0)
+                            }
+                            monthListState.animateScrollToItem(target)
+                        }
+                    }
+                }
+            }
             Box(modifier = Modifier.fillMaxWidth()) {
                 LazyRow(
+                    state = monthListState,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = PaddingValues(top = 2.dp, bottom = 2.dp, end = 24.dp)
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 2.dp, start = 4.dp, end = 4.dp)
                 ) {
                     items(state.availableMonths, key = { it }) { ym ->
                         val active = ym == state.selectedMonth
@@ -198,13 +235,24 @@ fun TransactionsScreen(
                         }
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .width(26.dp)
-                        .height(30.dp)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
-                )
+                if (monthListState.canScrollBackward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .width(24.dp)
+                            .height(30.dp)
+                            .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background, Color.Transparent)))
+                    )
+                }
+                if (monthListState.canScrollForward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(24.dp)
+                            .height(30.dp)
+                            .background(Brush.horizontalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
+                    )
+                }
             }
         }
 

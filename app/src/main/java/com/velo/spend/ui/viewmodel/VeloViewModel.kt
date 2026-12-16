@@ -273,10 +273,10 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             .sortedByDescending { it.amount }
             .take(4)
 
-        // Available cycles for quick jump pills
+        // Available cycles in chronological order (oldest left -> newest right) so direct pills match < / > arrows
         val monthsSet = linkedSetOf(currentMonthStr, activeSelectedMonth)
         byMonthMap.keys.forEach { monthsSet.add(it) }
-        val availMonths = monthsSet.sortedDescending()
+        val availMonths = monthsSet.sorted()
 
         // 6-cycle cashflow anchored to activeSelectedMonth
         val baseYm = runCatching { YearMonth.parse(activeSelectedMonth) }.getOrDefault(currentYm)
