@@ -14,8 +14,12 @@ import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.prefs.AppSettings
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.service.VeloReminderManager
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -150,10 +154,42 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
         val (wallets, cats, txs, budgets, rec) = part1
         val (debts, goals, pending, settings, month) = part2
 
+        val baseCurrency = settings.defaultCurrency
+        val appLocale = LocaleHelper.resolveLocale(settings.languageTag)
         val walletsById = wallets.associateBy { it.id }
-        fun txVnd(tx: TransactionEntity): Long {
-            val rate = walletsById[tx.walletId]?.exchangeRateToVnd ?: 1.0
-            return (tx.amount * rate).toLong()
+        fun walletToBase(amountMinor: Long, wallet: WalletEntity?): Long {
+            val fromCur = wallet?.currency ?: baseCurrency
+            val fromRate = wallet?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+            return CurrencyRegistry.convertMinor(
+                amountMinor = amountMinor,
+                fromCurrency = fromCur,
+                fromRateToVnd = fromRate,
+                toCurrency = baseCurrency
+            )
+        }
+        fun txBase(tx: TransactionEntity): Long {
+            val w = walletsById[tx.walletId]
+            val fromCur = w?.currency ?: tx.currency
+            val fromRate = w?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+            return CurrencyRegistry.convertMinor(
+                amountMinor = tx.amount,
+                fromCurrency = fromCur,
+                fromRateToVnd = fromRate,
+                toCurrency = baseCurrency
+            )
+        }
+        fun transferCreditToDest(tx: TransactionEntity, destWallet: WalletEntity): Long {
+            val fromW = walletsById[tx.walletId]
+            val fromCur = fromW?.currency ?: tx.currency
+            if (fromCur.equals(destWallet.currency, ignoreCase = true)) return tx.amount
+            val fromRate = fromW?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+            return CurrencyRegistry.convertMinor(
+                amountMinor = tx.amount,
+                fromCurrency = fromCur,
+                fromRateToVnd = fromRate,
+                toCurrency = destWallet.currency,
+                toRateToVnd = destWallet.exchangeRateToVnd
+            )
         }
 
         // Precompute wallet balances off main thread and sort cleanly by purpose (Spending -> Reserve -> Savings)
@@ -171,12 +207,12 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
                     "expense" -> if (tx.walletId == w.id) bal -= tx.amount
                     "transfer" -> {
                         if (tx.walletId == w.id) bal -= tx.amount
-                        if (tx.toWalletId == w.id) bal += tx.amount
+                        if (tx.toWalletId == w.id) bal += transferCreditToDest(tx, w)
                     }
                 }
             }
-            val vnd = (bal * w.exchangeRateToVnd).toLong()
-            WalletWithBalance(w, bal, vnd)
+            val inBase = walletToBase(bal, w)
+            WalletWithBalance(w, bal, inBase)
         }.sortedWith(compareBy<WalletWithBalance> { roleOrder(it.wallet.role) }.thenByDescending { it.balanceVnd })
         val includedComputed = computedWallets.filter { it.wallet.includeInTotal }
         val netWorth = includedComputed.sumOf { it.balanceVnd }
@@ -207,14 +243,14 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
 
         val byMonthMap = txs.groupBy { txCycleKey(it) }
         val curMonthTxs = byMonthMap[currentMonthStr].orEmpty()
-        val monthInc = curMonthTxs.filter { it.type == "income" }.sumOf { txVnd(it) }
-        val monthExp = curMonthTxs.filter { it.type == "expense" }.sumOf { txVnd(it) }
+        val monthInc = curMonthTxs.filter { it.type == "income" }.sumOf { txBase(it) }
+        val monthExp = curMonthTxs.filter { it.type == "expense" }.sumOf { txBase(it) }
         val monthNet = monthInc - monthExp
 
         val prev3Keys = (1L..3L).map { currentYm.minusMonths(it).toString() }.toSet()
         val prev3Txs = txs.filter { it.type == "expense" && txCycleKey(it) in prev3Keys }
         val prev3ActiveMonths = prev3Txs.map { txCycleKey(it) }.distinct().size.coerceAtLeast(1)
-        val prev3Sum = prev3Txs.sumOf { txVnd(it) }
+        val prev3Sum = prev3Txs.sumOf { txBase(it) }
         val prev3Avg = prev3Sum / prev3ActiveMonths.toLong()
 
         // Controllable spending pace & safe-to-spend daily allowance (respects excluded fixed categories like Family!)
@@ -226,7 +262,7 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
         val overallBudget = budgets.firstOrNull { it.active && it.categoryName == null }
         val excludedCats = overallBudget?.excludedSet().orEmpty()
         val monthExcludedExp = if (excludedCats.isEmpty()) 0L else {
-            curMonthTxs.filter { it.type == "expense" && it.categoryName in excludedCats }.sumOf { txVnd(it) }
+            curMonthTxs.filter { it.type == "expense" && it.categoryName in excludedCats }.sumOf { txBase(it) }
         }
         val monthBudgetedExp = (monthExp - monthExcludedExp).coerceAtLeast(0L)
         val paceTarget = overallBudget?.limitAmount ?: prev3Avg
@@ -243,8 +279,7 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             !due.isAfter(currentWindow.end)
         }.sortedBy { it.nextDueDateIso }
         val upcomingBillsTotal = upcomingBills.sumOf { r ->
-            val rate = walletsById[r.walletId]?.exchangeRateToVnd ?: 1.0
-            (r.amount * rate).toLong()
+            walletToBase(r.amount, walletsById[r.walletId])
         }
         val freeToSpend = (spendableTotal - upcomingBillsTotal).coerceAtLeast(0L)
 
@@ -262,7 +297,7 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
         val topCats = curMonthTxs.filter { it.type == "expense" }
             .groupBy { it.categoryName }
             .map { (name, list) ->
-                val sum = list.sumOf { txVnd(it) }
+                val sum = list.sumOf { txBase(it) }
                 CategorySpendStat(
                     categoryName = name,
                     amount = sum,
@@ -280,51 +315,59 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
 
         // 6-cycle cashflow anchored to activeSelectedMonth
         val baseYm = runCatching { YearMonth.parse(activeSelectedMonth) }.getOrDefault(currentYm)
-        val shortNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        val shortMonthFmt = DateTimeFormatter.ofPattern("MMM", appLocale)
+        fun shortMonthLabel(ym: YearMonth): String {
+            return if (appLocale.language.equals("vi", ignoreCase = true)) {
+                "T${ym.monthValue}"
+            } else {
+                ym.format(shortMonthFmt)
+            }
+        }
         val cashflow6 = (5L downTo 0L).map { offset ->
             val ym = baseYm.minusMonths(offset)
             val key = ym.toString()
             val list = byMonthMap[key].orEmpty()
-            val inc = list.filter { it.type == "income" }.sumOf { txVnd(it) }
-            val exp = list.filter { it.type == "expense" }.sumOf { txVnd(it) }
+            val inc = list.filter { it.type == "income" }.sumOf { txBase(it) }
+            val exp = list.filter { it.type == "expense" }.sumOf { txBase(it) }
             MonthlyCashflowStat(
                 monthIso = key,
-                shortLabel = shortNames[(ym.monthValue - 1).coerceIn(0, 11)],
+                shortLabel = shortMonthLabel(ym),
                 income = inc,
                 expense = exp,
                 net = inc - exp
             )
         }
 
-        // Running Net Worth history (accurate for includeInTotal wallets, transfers, and FX rates!)
+        // Running Net Worth history (accurate for includeInTotal wallets, cross-currency transfers, and FX rates!)
         val includedWallets = wallets.filter { it.includeInTotal }
-        val includedIds = includedWallets.map { it.id }.toSet()
+        val includedById = includedWallets.associateBy { it.id }
         val sortedMonthEntries = byMonthMap.entries.sortedBy { it.key }
         val runningByWallet = includedWallets.associate { it.id to it.initialBalance }.toMutableMap()
         val nwHistory = sortedMonthEntries.map { (ymStr, list) ->
             for (tx in list) {
                 when (tx.type) {
-                    "income" -> if (tx.walletId in includedIds) {
+                    "income" -> if (tx.walletId in includedById) {
                         runningByWallet[tx.walletId] = (runningByWallet[tx.walletId] ?: 0L) + tx.amount
                     }
-                    "expense" -> if (tx.walletId in includedIds) {
+                    "expense" -> if (tx.walletId in includedById) {
                         runningByWallet[tx.walletId] = (runningByWallet[tx.walletId] ?: 0L) - tx.amount
                     }
                     "transfer" -> {
-                        if (tx.walletId in includedIds) {
+                        if (tx.walletId in includedById) {
                             runningByWallet[tx.walletId] = (runningByWallet[tx.walletId] ?: 0L) - tx.amount
                         }
-                        if (tx.toWalletId != null && tx.toWalletId in includedIds) {
-                            runningByWallet[tx.toWalletId] = (runningByWallet[tx.toWalletId] ?: 0L) + tx.amount
+                        val destWallet = tx.toWalletId?.let { includedById[it] }
+                        if (destWallet != null) {
+                            runningByWallet[destWallet.id] = (runningByWallet[destWallet.id] ?: 0L) + transferCreditToDest(tx, destWallet)
                         }
                     }
                 }
             }
             val totalAtMonth = includedWallets.sumOf { w ->
-                ((runningByWallet[w.id] ?: 0L) * w.exchangeRateToVnd).toLong()
+                walletToBase(runningByWallet[w.id] ?: 0L, w)
             }
-            val mIdx = ymStr.takeLast(2).toIntOrNull()?.minus(1)?.coerceIn(0, 11) ?: 0
-            NetWorthPoint(monthIso = ymStr, shortLabel = shortNames[mIdx], balance = totalAtMonth)
+            val ymParsed = runCatching { YearMonth.parse(ymStr) }.getOrDefault(currentYm)
+            NetWorthPoint(monthIso = ymStr, shortLabel = shortMonthLabel(ymParsed), balance = totalAtMonth)
         }.takeLast(8)
 
         // Frequent 1-tap quick-entry templates from real habits (e.g. Dinner, Lunch, Gasoline, Laundry)
@@ -391,8 +434,8 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             settingsLoaded = true,
             selectedMonth = activeSelectedMonth,
             currentMonthIso = currentMonthStr,
-            currentCycleTitle = PaydayCycle.formatCycleTitle(currentMonthStr, pdEnabled, pdDay, pdShift),
-            selectedCycleTitle = PaydayCycle.formatCycleTitle(activeSelectedMonth, pdEnabled, pdDay, pdShift),
+            currentCycleTitle = PaydayCycle.formatCycleTitle(currentMonthStr, pdEnabled, pdDay, pdShift, appLocale),
+            selectedCycleTitle = PaydayCycle.formatCycleTitle(activeSelectedMonth, pdEnabled, pdDay, pdShift, appLocale),
             nextPaydayIso = currentWindow.nextPayday.toString(),
             ready = ready
         )
@@ -402,12 +445,35 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            repo.ensureSeeded()
+            val s = repo.prefs.getSettingsOnce()
+            if (s.seeded || s.onboardingCompleted) {
+                repo.ensureSeeded()
+            }
             repo.processAutoRecurring()
             VeloReminderManager.scheduleDailyCheck(getApplication())
             VeloReminderManager.checkAndNotify(getApplication(), force = false)
             readyFlow.value = true
         }
+    }
+
+    fun completeOnboarding(
+        currency: String,
+        languageTag: String,
+        themeKey: String,
+        paydayEnabled: Boolean,
+        paydayDay: Int
+    ) = viewModelScope.launch {
+        repo.prefs.completeOnboarding(
+            currency = currency,
+            languageTag = languageTag,
+            themeKey = themeKey,
+            paydayEnabled = paydayEnabled,
+            paydayDay = paydayDay
+        )
+        LocaleHelper.persistTagSync(getApplication(), languageTag)
+        repo.ensureSeeded()
+        selectedMonthFlow.value = null
+        repo.notifyWidgetUpdate()
     }
 
     fun selectMonth(ym: String) {
@@ -490,6 +556,15 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setTheme(key: String) = viewModelScope.launch { repo.prefs.setTheme(key) }
+    fun setDefaultCurrency(code: String) = viewModelScope.launch {
+        repo.prefs.setDefaultCurrency(code)
+        repo.notifyWidgetUpdate()
+    }
+    fun setLanguageTag(tag: String) = viewModelScope.launch {
+        repo.prefs.setLanguageTag(tag)
+        LocaleHelper.persistTagSync(getApplication(), tag)
+        repo.notifyWidgetUpdate()
+    }
     fun setAppIcon(key: String) = viewModelScope.launch {
         repo.prefs.setAppIcon(key)
         com.velo.spend.data.util.AppIconManager.applyIcon(getApplication(), key)

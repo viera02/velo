@@ -11,6 +11,8 @@ import com.velo.spend.MainActivity
 import com.velo.spend.R
 import com.velo.spend.data.db.VeloDatabase
 import com.velo.spend.data.prefs.VeloPrefs
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.ui.components.formatMoney
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +43,8 @@ class VeloWidgetProvider : AppWidgetProvider() {
             try {
                 val dao = VeloDatabase.get(context).dao()
                 val settings = VeloPrefs(context).getSettingsOnce()
+                val lCtx = LocaleHelper.wrapContext(context, settings.languageTag)
+                val baseCurrency = settings.defaultCurrency
                 val hide = settings.hideBalances
                 val wallets = dao.getWalletsOnce()
                 val walletsById = wallets.associateBy { it.id }
@@ -51,7 +55,7 @@ class VeloWidgetProvider : AppWidgetProvider() {
                 val pdShift = settings.paydayShiftBusinessDay
                 val curCycleKey = PaydayCycle.cycleKeyForDate(today, pdEnabled, pdDay, pdShift)
 
-                var totalVnd = 0L
+                var totalBase = 0L
                 for (w in wallets.filter { it.includeInTotal }) {
                     var bal = w.initialBalance
                     for (tx in txs) {
@@ -60,20 +64,45 @@ class VeloWidgetProvider : AppWidgetProvider() {
                             "expense" -> if (tx.walletId == w.id) bal -= tx.amount
                             "transfer" -> {
                                 if (tx.walletId == w.id) bal -= tx.amount
-                                if (tx.toWalletId == w.id) bal += tx.amount
+                                if (tx.toWalletId == w.id) {
+                                    val fromW = walletsById[tx.walletId]
+                                    val fromCur = fromW?.currency ?: tx.currency
+                                    val fromRate = fromW?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+                                    bal += CurrencyRegistry.convertMinor(
+                                        amountMinor = tx.amount,
+                                        fromCurrency = fromCur,
+                                        fromRateToVnd = fromRate,
+                                        toCurrency = w.currency,
+                                        toRateToVnd = w.exchangeRateToVnd
+                                    )
+                                }
                             }
                         }
                     }
-                    totalVnd += (bal * w.exchangeRateToVnd).toLong()
+                    totalBase += CurrencyRegistry.convertMinor(
+                        amountMinor = bal,
+                        fromCurrency = w.currency,
+                        fromRateToVnd = w.exchangeRateToVnd,
+                        toCurrency = baseCurrency
+                    )
                 }
                 val cycleSpent = txs.filter { tx ->
                     tx.type == "expense" &&
                         PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift) == curCycleKey
                 }.sumOf { tx ->
-                    val rate = walletsById[tx.walletId]?.exchangeRateToVnd ?: 1.0
-                    (tx.amount * rate).toLong()
+                    val w = walletsById[tx.walletId]
+                    val fromCur = w?.currency ?: tx.currency
+                    val fromRate = w?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+                    CurrencyRegistry.convertMinor(
+                        amountMinor = tx.amount,
+                        fromCurrency = fromCur,
+                        fromRateToVnd = fromRate,
+                        toCurrency = baseCurrency
+                    )
                 }
-                val spentLabel = if (pdEnabled) "Spent this cycle:" else "Spent this month:"
+                val spentLabel = lCtx.getString(
+                    if (pdEnabled) R.string.widget_spent_cycle else R.string.widget_spent_month
+                )
 
                 val openAppIntent = Intent(context, MainActivity::class.java)
                 val openAppPending = PendingIntent.getActivity(
@@ -96,8 +125,10 @@ class VeloWidgetProvider : AppWidgetProvider() {
 
                 for (id in ids) {
                     val views = RemoteViews(context.packageName, R.layout.velo_widget).apply {
-                        setTextViewText(R.id.widget_balance, formatMoney(totalVnd, "VND", hide = hide))
-                        setTextViewText(R.id.widget_month_spent, "$spentLabel ${formatMoney(cycleSpent, "VND", hide = hide)}")
+                        setTextViewText(R.id.widget_title, lCtx.getString(R.string.widget_title_label))
+                        setTextViewText(R.id.widget_add_btn, lCtx.getString(R.string.widget_add_btn))
+                        setTextViewText(R.id.widget_balance, formatMoney(totalBase, baseCurrency, hide = hide))
+                        setTextViewText(R.id.widget_month_spent, "$spentLabel ${formatMoney(cycleSpent, baseCurrency, hide = hide)}")
                         setOnClickPendingIntent(R.id.widget_root, openAppPending)
                         setOnClickPendingIntent(R.id.widget_add_btn, addPending)
                     }

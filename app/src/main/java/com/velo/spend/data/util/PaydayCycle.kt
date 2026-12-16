@@ -157,14 +157,17 @@ object PaydayCycle {
         cycleKey: String,
         enabled: Boolean,
         paydayDay: Int,
-        shiftBusinessDay: Boolean
+        shiftBusinessDay: Boolean,
+        locale: Locale = Locale.US
     ): String {
         val ym = runCatching { YearMonth.parse(cycleKey) }.getOrDefault(YearMonth.now())
         if (!enabled || paydayDay <= 1) {
-            return ym.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+            return ym.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
         }
         val w = windowForKey(cycleKey, true, paydayDay, shiftBusinessDay)
-        val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+        val pattern = if (locale.language.equals("vi", ignoreCase = true)) "d MMM" else "MMM d"
+        val fmt = DateTimeFormatter.ofPattern(pattern, locale)
         return "${w.start.format(fmt)} – ${w.end.format(fmt)}"
     }
 }

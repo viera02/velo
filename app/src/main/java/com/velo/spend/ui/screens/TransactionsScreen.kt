@@ -44,17 +44,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.velo.spend.R
 import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.util.CategoryLocalization
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloMoneyText
 import com.velo.spend.ui.components.VeloSegmentedControl
 import com.velo.spend.ui.components.VeloVerticalHairline
-import com.velo.spend.ui.components.formatCompactVnd
-import com.velo.spend.ui.components.formatMoney
+import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
 
@@ -68,6 +74,9 @@ fun TransactionsScreen(
     onEditTransaction: (TransactionEntity) -> Unit
 ) {
     val theme = LocalVeloTheme.current
+    val ctx = LocalContext.current
+    val locale = LocaleHelper.activeLocale(ctx)
+    val baseCurrency = state.settings.defaultCurrency
     val hide = state.settings.hideBalances
     var query by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf("all") }
@@ -84,8 +93,10 @@ fun TransactionsScreen(
             val walletOk = walletFilterId == null || tx.walletId == walletFilterId || tx.toWalletId == walletFilterId
             val catOk = categoryFilter == null || tx.categoryName.equals(categoryFilter, ignoreCase = true)
             val q = query.trim().lowercase()
+            val locCat = CategoryLocalization.display(ctx, tx.categoryName).lowercase()
             val queryOk = q.isEmpty() ||
                 tx.categoryName.lowercase().contains(q) ||
+                locCat.contains(q) ||
                 tx.note.lowercase().contains(q) ||
                 tx.tags.lowercase().contains(q) ||
                 tx.amount.toString().contains(q)
@@ -93,29 +104,31 @@ fun TransactionsScreen(
         }
     }
 
-    fun txVnd(tx: TransactionEntity): Long {
-        val rate = state.walletsById[tx.walletId]?.exchangeRateToVnd ?: 1.0
-        return (tx.amount * rate).toLong()
+    fun txBase(tx: TransactionEntity): Long {
+        val w = state.walletsById[tx.walletId]
+        val fromCur = w?.currency ?: tx.currency
+        val fromRate = w?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+        return CurrencyRegistry.convertMinor(tx.amount, fromCur, fromRate, baseCurrency)
     }
 
     val isTransferOnlyView = typeFilter == "transfer" && walletFilterId == null
-    val transferVolume = remember(filtered, state.walletsById) {
-        filtered.filter { it.type == "transfer" }.sumOf { txVnd(it) }
+    val transferVolume = remember(filtered, state.walletsById, baseCurrency) {
+        filtered.filter { it.type == "transfer" }.sumOf { txBase(it) }
     }
-    val inflow = remember(filtered, walletFilterId, state.walletsById) {
+    val inflow = remember(filtered, walletFilterId, state.walletsById, baseCurrency) {
         filtered.sumOf { tx ->
             when {
-                tx.type == "income" -> txVnd(tx)
-                walletFilterId != null && tx.type == "transfer" && tx.toWalletId == walletFilterId -> txVnd(tx)
+                tx.type == "income" -> txBase(tx)
+                walletFilterId != null && tx.type == "transfer" && tx.toWalletId == walletFilterId -> txBase(tx)
                 else -> 0L
             }
         }
     }
-    val outflow = remember(filtered, walletFilterId, state.walletsById) {
+    val outflow = remember(filtered, walletFilterId, state.walletsById, baseCurrency) {
         filtered.sumOf { tx ->
             when {
-                tx.type == "expense" -> txVnd(tx)
-                walletFilterId != null && tx.type == "transfer" && tx.walletId == walletFilterId -> txVnd(tx)
+                tx.type == "expense" -> txBase(tx)
+                walletFilterId != null && tx.type == "transfer" && tx.walletId == walletFilterId -> txBase(tx)
                 else -> 0L
             }
         }
@@ -146,7 +159,7 @@ fun TransactionsScreen(
             ) {
                 Icon(
                     Icons.Rounded.ChevronLeft,
-                    contentDescription = "Previous month",
+                    contentDescription = stringResource(R.string.cd_prev_cycle),
                     tint = if (query.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
                 )
             }
@@ -160,13 +173,26 @@ fun TransactionsScreen(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                val localizedCycleTitle = remember(state.selectedMonth, state.settings, locale) {
+                    PaydayCycle.formatCycleTitle(
+                        state.selectedMonth,
+                        state.settings.paydayCycleEnabled,
+                        state.settings.paydayDay,
+                        state.settings.paydayShiftBusinessDay,
+                        locale
+                    )
+                }
                 Text(
-                    text = if (query.isNotBlank()) "All-Time Search" else state.selectedCycleTitle.ifBlank { formatMonthTitle(state.selectedMonth) },
+                    text = if (query.isNotBlank()) stringResource(R.string.ledger_all_time_search) else localizedCycleTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = if (query.isBlank() && !isCurrentCycle) "${filtered.size} entries · Tap for current" else "${filtered.size} entries",
+                    text = if (query.isBlank() && !isCurrentCycle) {
+                        stringResource(R.string.ledger_entries_tap_current, filtered.size)
+                    } else {
+                        stringResource(R.string.ledger_entries_count, filtered.size)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (query.isBlank() && !isCurrentCycle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -177,7 +203,7 @@ fun TransactionsScreen(
             ) {
                 Icon(
                     Icons.Rounded.ChevronRight,
-                    contentDescription = "Next month",
+                    contentDescription = stringResource(R.string.cd_next_cycle),
                     tint = if (query.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
                 )
             }
@@ -226,7 +252,7 @@ fun TransactionsScreen(
                             shape = CircleShape
                         ) {
                             Text(
-                                text = formatShortMonth(ym),
+                                text = formatShortMonth(ym, locale),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -273,16 +299,16 @@ fun TransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("TRANSFERRED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.metric_transferred), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (hide) "••••" else formatCompactVnd(transferVolume),
+                            if (hide) "••••" else formatCompactMoney(transferVolume, baseCurrency),
                             style = MaterialTheme.typography.titleMedium,
                             color = theme.transferColor
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("TRANSFERS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.metric_transfers), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(2.dp))
                         Text(
                             "${filtered.size}",
@@ -299,30 +325,30 @@ fun TransactionsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("INFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.metric_inflow), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (hide) "••••" else formatCompactVnd(inflow),
+                            if (hide) "••••" else formatCompactMoney(inflow, baseCurrency),
                             style = MaterialTheme.typography.titleMedium,
                             color = theme.incomeColor
                         )
                     }
                     VeloVerticalHairline(height = 24.dp)
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("OUTFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.metric_outflow), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (hide) "••••" else formatCompactVnd(outflow),
+                            if (hide) "••••" else formatCompactMoney(outflow, baseCurrency),
                             style = MaterialTheme.typography.titleMedium,
                             color = theme.expenseColor
                         )
                     }
                     VeloVerticalHairline(height = 24.dp)
                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("NET", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.metric_net), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            if (hide) "••••" else formatCompactVnd(net),
+                            if (hide) "••••" else formatCompactMoney(net, baseCurrency),
                             style = MaterialTheme.typography.titleMedium,
                             color = if (net >= 0) theme.incomeColor else theme.expenseColor
                         )
@@ -352,7 +378,7 @@ fun TransactionsScreen(
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text(
-                        "Search all months by category, note, tag...",
+                        stringResource(R.string.ledger_search_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     )
@@ -369,7 +395,7 @@ fun TransactionsScreen(
             if (query.isNotEmpty()) {
                 Icon(
                     Icons.Rounded.Close,
-                    contentDescription = "Clear",
+                    contentDescription = stringResource(R.string.cd_clear),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .size(18.dp)
@@ -382,7 +408,12 @@ fun TransactionsScreen(
 
         // Gliding Borderless Segmented Control
         VeloSegmentedControl(
-            options = listOf("all" to "All", "expense" to "Expense", "income" to "Income", "transfer" to "Transfer"),
+            options = listOf(
+                "all" to stringResource(R.string.action_all),
+                "expense" to stringResource(R.string.type_expense),
+                "income" to stringResource(R.string.type_income),
+                "transfer" to stringResource(R.string.type_transfer)
+            ),
             selectedKey = typeFilter,
             onSelect = { typeFilter = it }
         )
@@ -405,7 +436,7 @@ fun TransactionsScreen(
                             shape = CircleShape
                         ) {
                             Text(
-                                "All Accounts",
+                                stringResource(R.string.ledger_all_accounts),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -458,14 +489,14 @@ fun TransactionsScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = categoryFilter,
+                            text = localizedCategoryName(categoryFilter),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Icon(
                             Icons.Rounded.Close,
-                            contentDescription = "Clear category filter",
+                            contentDescription = stringResource(R.string.cd_clear_category_filter),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(14.dp)
                         )
@@ -491,10 +522,10 @@ fun TransactionsScreen(
                                 .padding(32.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text("No transactions", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.ledger_empty_title), style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Tap + below to log an entry.",
+                                stringResource(R.string.ledger_empty_sub),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -505,10 +536,10 @@ fun TransactionsScreen(
             groupedByDay.forEach { (dateIso, dayTxs) ->
                 val dayNet = dayTxs.sumOf {
                     when {
-                        it.type == "income" -> txVnd(it)
-                        it.type == "expense" -> -txVnd(it)
-                        walletFilterId != null && it.type == "transfer" && it.toWalletId == walletFilterId -> txVnd(it)
-                        walletFilterId != null && it.type == "transfer" && it.walletId == walletFilterId -> -txVnd(it)
+                        it.type == "income" -> txBase(it)
+                        it.type == "expense" -> -txBase(it)
+                        walletFilterId != null && it.type == "transfer" && it.toWalletId == walletFilterId -> txBase(it)
+                        walletFilterId != null && it.type == "transfer" && it.walletId == walletFilterId -> -txBase(it)
                         else -> 0L
                     }
                 }
@@ -522,14 +553,19 @@ fun TransactionsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = formatDayHeader(dateIso).uppercase(),
+                                text = formatDayHeader(
+                                    dateIso = dateIso,
+                                    todayLabel = stringResource(R.string.date_today),
+                                    yesterdayLabel = stringResource(R.string.date_yesterday),
+                                    locale = locale
+                                ).uppercase(locale),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (hasNonTransferImpact) {
                                 VeloMoneyText(
                                     amount = dayNet,
-                                    currency = "VND",
+                                    currency = baseCurrency,
                                     hide = hide,
                                     showSign = dayNet != 0L,
                                     style = MaterialTheme.typography.labelMedium,

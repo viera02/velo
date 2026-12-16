@@ -47,14 +47,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.velo.spend.R
 import com.velo.spend.data.model.BudgetEntity
 import com.velo.spend.data.model.DebtEntity
 import com.velo.spend.data.model.RecurringEntity
 import com.velo.spend.data.model.SavingsGoalEntity
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.VeloCycleArrowBar
 import com.velo.spend.ui.components.VeloMoneyOutlinedField
@@ -63,7 +69,7 @@ import com.velo.spend.ui.components.VeloProgressBar
 import com.velo.spend.ui.components.VeloSegmentedControl
 import com.velo.spend.ui.components.VeloTonalButton
 import com.velo.spend.ui.components.VeloVerticalHairline
-import com.velo.spend.ui.components.formatCompactVnd
+import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
@@ -88,6 +94,9 @@ fun PlanningScreen(
     onContributeGoal: (SavingsGoalEntity, Long) -> Unit
 ) {
     val theme = LocalVeloTheme.current
+    val ctx = LocalContext.current
+    val locale = LocaleHelper.activeLocale(ctx)
+    val baseCurrency = state.settings.defaultCurrency
     val hide = state.settings.hideBalances
     var section by remember { mutableStateOf("budgets") }
 
@@ -115,9 +124,11 @@ fun PlanningScreen(
             it.type == "expense" && PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift) == state.selectedMonth
         }
     }
-    fun txVnd(amount: Long, walletId: Long): Long {
-        val rate = state.walletsById[walletId]?.exchangeRateToVnd ?: 1.0
-        return (amount * rate).toLong()
+    fun txBase(amount: Long, walletId: Long, txCurrency: String = baseCurrency): Long {
+        val w = state.walletsById[walletId]
+        val fromCur = w?.currency ?: txCurrency
+        val fromRate = w?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+        return CurrencyRegistry.convertMinor(amount, fromCur, fromRate, baseCurrency)
     }
     val defaultWalletId = state.wallets.firstOrNull { it.wallet.id == state.settings.lastWalletId }?.wallet?.id
         ?: state.wallets.firstOrNull()?.wallet?.id ?: 1L
@@ -135,7 +146,7 @@ fun PlanningScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Planning",
+                stringResource(R.string.plan_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
@@ -159,14 +170,19 @@ fun PlanningScreen(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("New", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.action_new), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
 
         VeloSegmentedControl(
-            options = listOf("budgets" to "Budgets", "recurring" to "Bills", "debts" to "Debts", "goals" to "Goals"),
+            options = listOf(
+                "budgets" to stringResource(R.string.plan_tab_budgets),
+                "recurring" to stringResource(R.string.plan_tab_bills),
+                "debts" to stringResource(R.string.plan_tab_debts),
+                "goals" to stringResource(R.string.plan_tab_goals)
+            ),
             selectedKey = section,
             onSelect = { section = it }
         )
@@ -187,12 +203,21 @@ fun PlanningScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (state.settings.paydayCycleEnabled) "CYCLE" else "MONTH",
+                                text = stringResource(if (state.settings.paydayCycleEnabled) R.string.plan_label_cycle else R.string.plan_label_month),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            val localizedCycleTitle = remember(state.selectedMonth, state.settings, locale) {
+                                PaydayCycle.formatCycleTitle(
+                                    state.selectedMonth,
+                                    state.settings.paydayCycleEnabled,
+                                    state.settings.paydayDay,
+                                    state.settings.paydayShiftBusinessDay,
+                                    locale
+                                )
+                            }
                             VeloCycleArrowBar(
-                                title = state.selectedCycleTitle.ifBlank { formatMonthTitle(state.selectedMonth) },
+                                title = localizedCycleTitle,
                                 isCurrentCycle = isCurrentCycle,
                                 onShiftMonth = onShiftMonth,
                                 onJumpCurrent = { onSelectMonth(state.currentMonthIso) }
@@ -203,7 +228,7 @@ fun PlanningScreen(
                         item {
                             VeloCard {
                                 Text(
-                                    "No budgets set yet. Tap + New to set a monthly spending cap.",
+                                    stringResource(R.string.plan_empty_budgets),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(20.dp)
@@ -215,9 +240,9 @@ fun PlanningScreen(
                         val overallExcluded = overallBudget?.excludedSet().orEmpty()
                         val totalCap = overallBudget?.limitAmount ?: state.budgets.sumOf { it.limitAmount }
                         val totalSpent = if (overallBudget != null && overallExcluded.isNotEmpty()) {
-                            monthExpenses.filterNot { it.categoryName in overallExcluded }.sumOf { txVnd(it.amount, it.walletId) }
+                            monthExpenses.filterNot { it.categoryName in overallExcluded }.sumOf { txBase(it.amount, it.walletId, it.currency) }
                         } else {
-                            monthExpenses.sumOf { txVnd(it.amount, it.walletId) }
+                            monthExpenses.sumOf { txBase(it.amount, it.walletId, it.currency) }
                         }
                         val overallPct = if (totalCap > 0L) ((totalSpent * 100.0) / totalCap).roundToInt() else 0
                         item(key = "budget_overview") {
@@ -233,27 +258,27 @@ fun PlanningScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("MONTHLY CAP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.plan_monthly_cap), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            if (hide) "••••" else formatCompactVnd(totalCap),
+                                            if (hide) "••••" else formatCompactMoney(totalCap, baseCurrency),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                     VeloVerticalHairline(height = 24.dp)
                                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("SPENT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.plan_spent), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            if (hide) "••••" else formatCompactVnd(totalSpent),
+                                            if (hide) "••••" else formatCompactMoney(totalSpent, baseCurrency),
                                             style = MaterialTheme.typography.titleMedium,
                                             color = if (overallPct >= 100) theme.expenseColor else MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                     VeloVerticalHairline(height = 24.dp)
                                     Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("USED", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(stringResource(R.string.plan_used), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             "$overallPct%",
@@ -268,12 +293,12 @@ fun PlanningScreen(
                     items(state.budgets, key = { it.id }) { b ->
                         val excludedSet = if (b.categoryName == null) b.excludedSet() else emptySet()
                         val spent = if (b.categoryName == null) {
-                            monthExpenses.filterNot { it.categoryName in excludedSet }.sumOf { txVnd(it.amount, it.walletId) }
+                            monthExpenses.filterNot { it.categoryName in excludedSet }.sumOf { txBase(it.amount, it.walletId, it.currency) }
                         } else {
-                            monthExpenses.filter { it.categoryName == b.categoryName }.sumOf { txVnd(it.amount, it.walletId) }
+                            monthExpenses.filter { it.categoryName == b.categoryName }.sumOf { txBase(it.amount, it.walletId, it.currency) }
                         }
                         val excludedAmt = if (excludedSet.isEmpty()) 0L else {
-                            monthExpenses.filter { it.categoryName in excludedSet }.sumOf { txVnd(it.amount, it.walletId) }
+                            monthExpenses.filter { it.categoryName in excludedSet }.sumOf { txBase(it.amount, it.walletId, it.currency) }
                         }
                         val pct = if (b.limitAmount > 0L) (spent.toFloat() / b.limitAmount.toFloat()) else 0f
                         val barColor = when {
@@ -281,11 +306,13 @@ fun PlanningScreen(
                             pct >= b.alertThresholdPct / 100f -> if (theme.isDark) Color(0xFFE5A93B) else Color(0xFFC27A14)
                             else -> theme.incomeColor
                         }
+                        val periodLbl = localizedFrequency(b.period)
+                        val allCatsLbl = stringResource(R.string.plan_all_categories)
                         val scopeSubtitle = when {
-                            b.categoryName != null -> "${b.categoryName} · ${b.period}"
-                            excludedSet.isEmpty() -> "All categories · ${b.period}"
-                            excludedSet.size == 1 -> "All categories · excl. ${excludedSet.first()}"
-                            else -> "All categories · excl. ${excludedSet.size} fixed"
+                            b.categoryName != null -> "${localizedCategoryName(b.categoryName)} · $periodLbl"
+                            excludedSet.isEmpty() -> "$allCatsLbl · $periodLbl"
+                            excludedSet.size == 1 -> "$allCatsLbl · ${stringResource(R.string.pace_excl_one, localizedCategoryName(excludedSet.first()))}"
+                            else -> "$allCatsLbl · ${stringResource(R.string.pace_excl_many, excludedSet.size)}"
                         }
                         VeloCard(
                             modifier = Modifier.clickable { editingBudget = b }
@@ -328,7 +355,7 @@ fun PlanningScreen(
                                         }
                                         Icon(
                                             Icons.Rounded.MoreHoriz,
-                                            contentDescription = "Edit budget",
+                                            contentDescription = stringResource(R.string.cd_edit_budget),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -349,13 +376,13 @@ fun PlanningScreen(
                                 ) {
                                     VeloMoneyText(
                                         amount = spent,
-                                        currency = "VND",
+                                        currency = baseCurrency,
                                         hide = hide,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "of ${formatMoney(b.limitAmount, "VND", hide)}",
+                                        text = stringResource(R.string.plan_of_limit, formatMoney(b.limitAmount, baseCurrency, hide)),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -364,9 +391,19 @@ fun PlanningScreen(
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = when {
-                                        remaining >= 0 && isCurrentCycle -> "${formatMoney(remaining, "VND", hide)} left · ${state.daysLeftInMonth}d remaining"
-                                        remaining >= 0 -> "${formatMoney(remaining, "VND", hide)} left"
-                                        else -> "Over budget by ${formatMoney(-remaining, "VND", hide)}"
+                                        remaining >= 0 && isCurrentCycle -> stringResource(
+                                            R.string.plan_left_days,
+                                            formatMoney(remaining, baseCurrency, hide),
+                                            state.daysLeftInMonth
+                                        )
+                                        remaining >= 0 -> stringResource(
+                                            R.string.plan_left,
+                                            formatMoney(remaining, baseCurrency, hide)
+                                        )
+                                        else -> stringResource(
+                                            R.string.plan_over_budget,
+                                            formatMoney(-remaining, baseCurrency, hide)
+                                        )
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (remaining >= 0) MaterialTheme.colorScheme.onSurfaceVariant else theme.expenseColor
@@ -374,7 +411,10 @@ fun PlanningScreen(
                                 if (excludedAmt > 0L) {
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "Fixed excluded: ${formatMoney(excludedAmt, "VND", hide)} (still in Outflow)",
+                                        text = stringResource(
+                                            R.string.plan_fixed_excluded,
+                                            formatMoney(excludedAmt, baseCurrency, hide)
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                                     )
@@ -389,7 +429,7 @@ fun PlanningScreen(
                         item {
                             VeloCard {
                                 Text(
-                                    "No recurring bills yet. Tap + New to track rent, subscriptions, or utilities.",
+                                    stringResource(R.string.plan_empty_bills),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(20.dp)
@@ -412,7 +452,7 @@ fun PlanningScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(rec.title, style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            "${rec.categoryName} · ${rec.frequency} · Due ${rec.nextDueDateIso}" +
+                                            "${localizedCategoryName(rec.categoryName)} · ${localizedFrequency(rec.frequency)} · ${stringResource(R.string.plan_due_date, rec.nextDueDateIso)}" +
                                                 (recWallet?.name?.let { " · $it" } ?: ""),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -420,7 +460,7 @@ fun PlanningScreen(
                                     }
                                     VeloMoneyText(
                                         amount = rec.amount,
-                                        currency = recWallet?.currency ?: "VND",
+                                        currency = recWallet?.currency ?: baseCurrency,
                                         hide = hide,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = if (rec.type == "income") theme.incomeColor else MaterialTheme.colorScheme.onSurface
@@ -443,11 +483,11 @@ fun PlanningScreen(
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(if (alreadyLogged) "Logged ✓" else "Log Now", style = MaterialTheme.typography.labelMedium)
+                                        Text(stringResource(if (alreadyLogged) R.string.plan_logged else R.string.plan_log_now), style = MaterialTheme.typography.labelMedium)
                                     }
                                     Icon(
                                         Icons.Rounded.MoreHoriz,
-                                        contentDescription = "Edit bill",
+                                        contentDescription = stringResource(R.string.cd_edit_bill),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -462,7 +502,7 @@ fun PlanningScreen(
                         item {
                             VeloCard {
                                 Text(
-                                    "No active debts or loans. Tap + New to track who owes you or who you owe.",
+                                    stringResource(R.string.plan_empty_debts),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(20.dp)
@@ -484,16 +524,16 @@ fun PlanningScreen(
                                     Column {
                                         Text(debt.personName, style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            if (debt.direction == "owe_me") "Owes me" else "I owe",
+                                            stringResource(if (debt.direction == "owe_me") R.string.plan_owes_me else R.string.plan_i_owe),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (debt.direction == "owe_me") theme.incomeColor else theme.expenseColor
                                         )
                                     }
                                     if (debt.settled) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Settled", tint = theme.incomeColor)
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = stringResource(R.string.plan_settled), tint = theme.incomeColor)
                                     } else {
                                         Text(
-                                            formatMoney(debt.totalAmount - debt.paidAmount, "VND", hide) + " left",
+                                            stringResource(R.string.plan_left, formatMoney(debt.totalAmount - debt.paidAmount, baseCurrency, hide)),
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }
@@ -508,14 +548,14 @@ fun PlanningScreen(
                                 ) {
                                     if (!debt.settled) {
                                         VeloTonalButton(onClick = { payingDebt = debt }) {
-                                            Text("Record Payment", style = MaterialTheme.typography.labelMedium)
+                                            Text(stringResource(R.string.plan_record_payment), style = MaterialTheme.typography.labelMedium)
                                         }
                                     } else {
-                                        Text("Settled", style = MaterialTheme.typography.labelMedium, color = theme.incomeColor)
+                                        Text(stringResource(R.string.plan_settled), style = MaterialTheme.typography.labelMedium, color = theme.incomeColor)
                                     }
                                     Icon(
                                         Icons.Rounded.MoreHoriz,
-                                        contentDescription = "Edit debt",
+                                        contentDescription = stringResource(R.string.cd_edit_debt),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -530,7 +570,7 @@ fun PlanningScreen(
                         item {
                             VeloCard {
                                 Text(
-                                    "No savings goals yet. Tap + New to set a target (e.g. Emergency Fund, Travel, Laptop).",
+                                    stringResource(R.string.plan_empty_goals),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(20.dp)
@@ -555,7 +595,7 @@ fun PlanningScreen(
                                 VeloProgressBar(progress = pct, color = MaterialTheme.colorScheme.primary, height = 5.dp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "${formatMoney(g.savedAmount, "VND", hide)} / ${formatMoney(g.targetAmount, "VND", hide)}",
+                                    "${formatMoney(g.savedAmount, baseCurrency, hide)} / ${formatMoney(g.targetAmount, baseCurrency, hide)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -566,11 +606,11 @@ fun PlanningScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     VeloTonalButton(onClick = { contributingGoal = g }) {
-                                        Text("+ Contribute", style = MaterialTheme.typography.labelMedium)
+                                        Text(stringResource(R.string.plan_contribute), style = MaterialTheme.typography.labelMedium)
                                     }
                                     Icon(
                                         Icons.Rounded.MoreHoriz,
-                                        contentDescription = "Edit goal",
+                                        contentDescription = stringResource(R.string.cd_edit_goal),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -592,9 +632,12 @@ fun PlanningScreen(
     if (showBudgetDlg || editingBudget != null) {
         val existingB = editingBudget
         var name by remember(existingB) { mutableStateOf(existingB?.name ?: "") }
-        var limit by remember(existingB) { mutableStateOf(existingB?.limitAmount?.toString() ?: "") }
+        var limit by remember(existingB, baseCurrency) {
+            mutableStateOf(existingB?.let { CurrencyRegistry.formatMinorForInput(it.limitAmount, baseCurrency) } ?: "")
+        }
         var cat by remember(existingB) { mutableStateOf<String?>(existingB?.categoryName) }
         var excluded by remember(existingB) { mutableStateOf(existingB?.excludedSet() ?: emptySet()) }
+        val defaultBudgetName = stringResource(R.string.plan_budget_default_name)
         val fixedPriority = listOf("Family", "Rentals", "Repayment", "Bills & Utilities", "Home Maintenance")
         val excludeCandidates = remember(state.expenseCategoriesByFreq) {
             state.expenseCategoriesByFreq.sortedWith(
@@ -609,7 +652,7 @@ fun PlanningScreen(
                 showBudgetDlg = false
                 editingBudget = null
             },
-            title = { Text(if (existingB == null) "New Monthly Budget" else "Edit Budget") },
+            title = { Text(stringResource(if (existingB == null) R.string.plan_budget_dialog_new else R.string.plan_budget_dialog_edit)) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -618,18 +661,18 @@ fun PlanningScreen(
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Budget name") },
+                        label = { Text(stringResource(R.string.plan_budget_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     VeloMoneyOutlinedField(
                         value = limit,
                         onValueChange = { limit = it },
-                        label = "Monthly limit (VND)",
-                        currency = "VND"
+                        label = stringResource(R.string.plan_budget_limit, baseCurrency),
+                        currency = baseCurrency
                     )
                     Text(
-                        "SCOPE",
+                        stringResource(R.string.plan_budget_scope),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -639,7 +682,7 @@ fun PlanningScreen(
                                 selected = cat == null,
                                 onClick = { cat = null },
                                 colors = chipColors,
-                                label = { Text("All Categories") }
+                                label = { Text(stringResource(R.string.plan_all_categories_title)) }
                             )
                         }
                         items(state.expenseCategoriesByFreq) { c ->
@@ -647,18 +690,18 @@ fun PlanningScreen(
                                 selected = cat == c.name,
                                 onClick = { cat = c.name },
                                 colors = chipColors,
-                                label = { Text(c.name) }
+                                label = { Text(localizedCategoryName(c.name)) }
                             )
                         }
                     }
                     if (cat == null) {
                         Text(
-                            "EXCLUDE FIXED CATEGORIES (OPTIONAL)",
+                            stringResource(R.string.plan_budget_exclude_hdr),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Fixed transfers (e.g. Family) stay in Outflow & Net Worth, but won't count against this budget or Monthly Pace.",
+                            stringResource(R.string.plan_budget_exclude_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -674,7 +717,7 @@ fun PlanningScreen(
                                     leadingIcon = if (isExcluded) {
                                         { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
                                     } else null,
-                                    label = { Text(c.name) }
+                                    label = { Text(localizedCategoryName(c.name)) }
                                 )
                             }
                         }
@@ -683,13 +726,13 @@ fun PlanningScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    val amt = limit.toLongOrNull() ?: 0L
+                    val amt = CurrencyRegistry.parseInputToMinor(limit, baseCurrency) ?: 0L
                     if (amt > 0L) {
                         val cleanedExcluded = if (cat == null) excluded.sorted().joinToString(",") else ""
                         onSaveBudget(
                             BudgetEntity(
                                 id = existingB?.id ?: 0L,
-                                name = name.ifBlank { cat ?: "Monthly Budget" },
+                                name = name.ifBlank { cat?.let { com.velo.spend.data.util.CategoryLocalization.display(ctx, it) } ?: defaultBudgetName },
                                 categoryName = cat,
                                 limitAmount = amt,
                                 period = existingB?.period ?: "monthly",
@@ -701,7 +744,7 @@ fun PlanningScreen(
                         showBudgetDlg = false
                         editingBudget = null
                     }
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -709,12 +752,12 @@ fun PlanningScreen(
                         TextButton(onClick = {
                             editingBudget = null
                             confirmDeleteBudget = existingB
-                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
                     }
                     TextButton(onClick = {
                         showBudgetDlg = false
                         editingBudget = null
-                    }) { Text("Cancel") }
+                    }) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
         )
@@ -723,18 +766,21 @@ fun PlanningScreen(
     if (showRecDlg || editingRec != null) {
         val existingR = editingRec
         var title by remember(existingR) { mutableStateOf(existingR?.title ?: "") }
-        var amt by remember(existingR) { mutableStateOf(existingR?.amount?.toString() ?: "") }
         var cat by remember(existingR) { mutableStateOf(existingR?.categoryName ?: "Bills & Utilities") }
         var pickedWalletId by remember(existingR) { mutableStateOf(existingR?.walletId ?: defaultWalletId) }
+        val pickedWalletCurrency = state.walletsById[pickedWalletId]?.currency ?: baseCurrency
+        var amt by remember(existingR) {
+            val initCur = state.walletsById[existingR?.walletId ?: defaultWalletId]?.currency ?: baseCurrency
+            mutableStateOf(existingR?.let { CurrencyRegistry.formatMinorForInput(it.amount, initCur) } ?: "")
+        }
         var freq by remember(existingR) { mutableStateOf(existingR?.frequency ?: "monthly") }
         AlertDialog(
             onDismissRequest = {
                 showRecDlg = false
                 editingRec = null
             },
-            title = { Text(if (existingR == null) "New Recurring Bill" else "Edit Recurring Bill") },
+            title = { Text(stringResource(if (existingR == null) R.string.plan_bill_dialog_new else R.string.plan_bill_dialog_edit)) },
             text = {
-                val pickedWalletCurrency = state.walletsById[pickedWalletId]?.currency ?: "VND"
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -742,24 +788,24 @@ fun PlanningScreen(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text("Title (e.g. Netflix, Gym)") },
+                        label = { Text(stringResource(R.string.plan_bill_title_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     VeloMoneyOutlinedField(
                         value = amt,
                         onValueChange = { amt = it },
-                        label = "Amount ($pickedWalletCurrency)",
+                        label = stringResource(R.string.plan_amount_currency, pickedWalletCurrency),
                         currency = pickedWalletCurrency
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(listOf("weekly", "monthly", "yearly")) { f ->
-                            FilterChip(selected = freq == f, onClick = { freq = f }, label = { Text(f.replaceFirstChar(Char::uppercase)) })
+                            FilterChip(selected = freq == f, onClick = { freq = f }, label = { Text(localizedFrequency(f)) })
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(state.expenseCategoriesByFreq) { c ->
-                            FilterChip(selected = cat == c.name, onClick = { cat = c.name }, label = { Text(c.name) })
+                            FilterChip(selected = cat == c.name, onClick = { cat = c.name }, label = { Text(localizedCategoryName(c.name)) })
                         }
                     }
                     if (state.wallets.size > 1) {
@@ -777,7 +823,7 @@ fun PlanningScreen(
             },
             confirmButton = {
                 Button(onClick = {
-                    val v = amt.toLongOrNull() ?: 0L
+                    val v = CurrencyRegistry.parseInputToMinor(amt, pickedWalletCurrency) ?: 0L
                     if (title.isNotBlank() && v > 0L) {
                         onSaveRecurring(
                             RecurringEntity(
@@ -797,7 +843,7 @@ fun PlanningScreen(
                         showRecDlg = false
                         editingRec = null
                     }
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -805,12 +851,12 @@ fun PlanningScreen(
                         TextButton(onClick = {
                             editingRec = null
                             confirmDeleteRec = existingR
-                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
                     }
                     TextButton(onClick = {
                         showRecDlg = false
                         editingRec = null
-                    }) { Text("Cancel") }
+                    }) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
         )
@@ -819,38 +865,40 @@ fun PlanningScreen(
     if (showDebtDlg || editingDebt != null) {
         val existingD = editingDebt
         var person by remember(existingD) { mutableStateOf(existingD?.personName ?: "") }
-        var amt by remember(existingD) { mutableStateOf(existingD?.totalAmount?.toString() ?: "") }
+        var amt by remember(existingD, baseCurrency) {
+            mutableStateOf(existingD?.let { CurrencyRegistry.formatMinorForInput(it.totalAmount, baseCurrency) } ?: "")
+        }
         var direction by remember(existingD) { mutableStateOf(existingD?.direction ?: "i_owe") }
         AlertDialog(
             onDismissRequest = {
                 showDebtDlg = false
                 editingDebt = null
             },
-            title = { Text(if (existingD == null) "New Debt / Loan" else "Edit Debt / Loan") },
+            title = { Text(stringResource(if (existingD == null) R.string.plan_debt_dialog_new else R.string.plan_debt_dialog_edit)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = direction == "i_owe", onClick = { direction = "i_owe" }, label = { Text("I Owe") })
-                        FilterChip(selected = direction == "owe_me", onClick = { direction = "owe_me" }, label = { Text("Owes Me") })
+                        FilterChip(selected = direction == "i_owe", onClick = { direction = "i_owe" }, label = { Text(stringResource(R.string.plan_i_owe)) })
+                        FilterChip(selected = direction == "owe_me", onClick = { direction = "owe_me" }, label = { Text(stringResource(R.string.plan_owes_me)) })
                     }
                     OutlinedTextField(
                         value = person,
                         onValueChange = { person = it },
-                        label = { Text("Person / Lender") },
+                        label = { Text(stringResource(R.string.plan_debt_person)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     VeloMoneyOutlinedField(
                         value = amt,
                         onValueChange = { amt = it },
-                        label = "Total amount (VND)",
-                        currency = "VND"
+                        label = stringResource(R.string.plan_debt_total, baseCurrency),
+                        currency = baseCurrency
                     )
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    val v = amt.toLongOrNull() ?: 0L
+                    val v = CurrencyRegistry.parseInputToMinor(amt, baseCurrency) ?: 0L
                     if (person.isNotBlank() && v > 0L) {
                         onSaveDebt(
                             DebtEntity(
@@ -868,7 +916,7 @@ fun PlanningScreen(
                         showDebtDlg = false
                         editingDebt = null
                     }
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -876,12 +924,12 @@ fun PlanningScreen(
                         TextButton(onClick = {
                             editingDebt = null
                             confirmDeleteDebt = existingD
-                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
                     }
                     TextButton(onClick = {
                         showDebtDlg = false
                         editingDebt = null
-                    }) { Text("Cancel") }
+                    }) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
         )
@@ -890,33 +938,35 @@ fun PlanningScreen(
     if (showGoalDlg || editingGoal != null) {
         val existingG = editingGoal
         var name by remember(existingG) { mutableStateOf(existingG?.name ?: "") }
-        var target by remember(existingG) { mutableStateOf(existingG?.targetAmount?.toString() ?: "") }
+        var target by remember(existingG, baseCurrency) {
+            mutableStateOf(existingG?.let { CurrencyRegistry.formatMinorForInput(it.targetAmount, baseCurrency) } ?: "")
+        }
         AlertDialog(
             onDismissRequest = {
                 showGoalDlg = false
                 editingGoal = null
             },
-            title = { Text(if (existingG == null) "New Savings Goal" else "Edit Savings Goal") },
+            title = { Text(stringResource(if (existingG == null) R.string.plan_goal_dialog_new else R.string.plan_goal_dialog_edit)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Goal name") },
+                        label = { Text(stringResource(R.string.plan_goal_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     VeloMoneyOutlinedField(
                         value = target,
                         onValueChange = { target = it },
-                        label = "Target amount (VND)",
-                        currency = "VND"
+                        label = stringResource(R.string.plan_goal_target, baseCurrency),
+                        currency = baseCurrency
                     )
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    val v = target.toLongOrNull() ?: 0L
+                    val v = CurrencyRegistry.parseInputToMinor(target, baseCurrency) ?: 0L
                     if (name.isNotBlank() && v > 0L) {
                         onSaveGoal(
                             SavingsGoalEntity(
@@ -933,7 +983,7 @@ fun PlanningScreen(
                         showGoalDlg = false
                         editingGoal = null
                     }
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -941,12 +991,12 @@ fun PlanningScreen(
                         TextButton(onClick = {
                             editingGoal = null
                             confirmDeleteGoal = existingG
-                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
                     }
                     TextButton(onClick = {
                         showGoalDlg = false
                         editingGoal = null
-                    }) { Text("Cancel") }
+                    }) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
         )
@@ -954,19 +1004,21 @@ fun PlanningScreen(
 
     payingDebt?.let { debt ->
         val remaining = (debt.totalAmount - debt.paidAmount).coerceAtLeast(0L)
-        var payAmt by remember(debt.id) { mutableStateOf(remaining.toString()) }
+        var payAmt by remember(debt.id, baseCurrency) {
+            mutableStateOf(CurrencyRegistry.formatMinorForInput(remaining, baseCurrency))
+        }
         var pickedWalletId by remember(debt.id) { mutableStateOf(defaultWalletId) }
-        val parsed = payAmt.toLongOrNull() ?: 0L
+        val parsed = CurrencyRegistry.parseInputToMinor(payAmt, baseCurrency) ?: 0L
         AlertDialog(
             onDismissRequest = { payingDebt = null },
-            title = { Text("Record Payment · ${debt.personName}") },
+            title = { Text(stringResource(R.string.plan_pay_dialog_title, debt.personName)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     VeloMoneyOutlinedField(
                         value = payAmt,
                         onValueChange = { payAmt = it },
-                        label = "Amount (max ${formatMoney(remaining)})",
-                        currency = "VND",
+                        label = stringResource(R.string.plan_pay_amount_max, formatMoney(remaining, baseCurrency)),
+                        currency = baseCurrency,
                         isError = parsed > remaining
                     )
                     if (state.wallets.size > 1) {
@@ -991,95 +1043,110 @@ fun PlanningScreen(
                             payingDebt = null
                         }
                     }
-                ) { Text("Confirm") }
+                ) { Text(stringResource(R.string.action_confirm)) }
             },
-            dismissButton = { TextButton(onClick = { payingDebt = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { payingDebt = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 
     contributingGoal?.let { goal ->
-        var addAmt by remember(goal.id) { mutableStateOf("500000") }
+        var addAmt by remember(goal.id, baseCurrency) {
+            mutableStateOf(
+                CurrencyRegistry.formatMinorForInput(
+                    CurrencyRegistry.defaultContributionMinor(baseCurrency),
+                    baseCurrency
+                )
+            )
+        }
         AlertDialog(
             onDismissRequest = { contributingGoal = null },
-            title = { Text("Contribute · ${goal.name}") },
+            title = { Text(stringResource(R.string.plan_contribute_title, goal.name)) },
             text = {
                 VeloMoneyOutlinedField(
                     value = addAmt,
                     onValueChange = { addAmt = it },
-                    label = "Amount (VND)",
-                    currency = "VND"
+                    label = stringResource(R.string.plan_amount_currency, baseCurrency),
+                    currency = baseCurrency
                 )
             },
             confirmButton = {
                 Button(onClick = {
-                    val v = addAmt.toLongOrNull() ?: 0L
+                    val v = CurrencyRegistry.parseInputToMinor(addAmt, baseCurrency) ?: 0L
                     if (v > 0L) {
                         onContributeGoal(goal, v)
                         contributingGoal = null
                     }
-                }) { Text("Add") }
+                }) { Text(stringResource(R.string.action_add)) }
             },
-            dismissButton = { TextButton(onClick = { contributingGoal = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { contributingGoal = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 
     confirmDeleteBudget?.let { b ->
         AlertDialog(
             onDismissRequest = { confirmDeleteBudget = null },
-            title = { Text("Delete Budget?") },
-            text = { Text("Remove \"${b.name}\"? Your transactions will not be affected.") },
+            title = { Text(stringResource(R.string.plan_delete_budget_title)) },
+            text = { Text(stringResource(R.string.plan_delete_budget_body, b.name)) },
             confirmButton = {
                 Button(onClick = {
                     onDeleteBudget(b)
                     confirmDeleteBudget = null
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteBudget = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmDeleteBudget = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 
     confirmDeleteRec?.let { r ->
         AlertDialog(
             onDismissRequest = { confirmDeleteRec = null },
-            title = { Text("Delete Recurring Bill?") },
-            text = { Text("Remove \"${r.title}\"? Previously logged transactions will remain.") },
+            title = { Text(stringResource(R.string.plan_delete_bill_title)) },
+            text = { Text(stringResource(R.string.plan_delete_bill_body, r.title)) },
             confirmButton = {
                 Button(onClick = {
                     onDeleteRecurring(r)
                     confirmDeleteRec = null
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteRec = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmDeleteRec = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 
     confirmDeleteDebt?.let { d ->
         AlertDialog(
             onDismissRequest = { confirmDeleteDebt = null },
-            title = { Text("Delete Debt?") },
-            text = { Text("Remove \"${d.personName}\"? Previously logged payment transactions will remain.") },
+            title = { Text(stringResource(R.string.plan_delete_debt_title)) },
+            text = { Text(stringResource(R.string.plan_delete_debt_body, d.personName)) },
             confirmButton = {
                 Button(onClick = {
                     onDeleteDebt(d)
                     confirmDeleteDebt = null
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteDebt = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmDeleteDebt = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 
     confirmDeleteGoal?.let { g ->
         AlertDialog(
             onDismissRequest = { confirmDeleteGoal = null },
-            title = { Text("Delete Savings Goal?") },
-            text = { Text("Remove \"${g.name}\"?") },
+            title = { Text(stringResource(R.string.plan_delete_goal_title)) },
+            text = { Text(stringResource(R.string.plan_delete_goal_body, g.name)) },
             confirmButton = {
                 Button(onClick = {
                     onDeleteGoal(g)
                     confirmDeleteGoal = null
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDeleteGoal = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmDeleteGoal = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
+}
+
+@Composable
+private fun localizedFrequency(freq: String): String = when (freq.lowercase()) {
+    "daily" -> stringResource(R.string.freq_daily)
+    "weekly" -> stringResource(R.string.freq_weekly)
+    "yearly" -> stringResource(R.string.freq_yearly)
+    else -> stringResource(R.string.freq_monthly)
 }

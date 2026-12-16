@@ -43,10 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.velo.spend.R
 import com.velo.spend.data.model.PendingNotificationEntity
+import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.theme.LocalVeloTheme
@@ -83,16 +86,16 @@ fun PendingAlertsSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Bank Inbox", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.inbox_title), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "${state.pendingNotifications.size} auto-captured alert(s)",
+                        stringResource(R.string.inbox_count, state.pendingNotifications.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (state.pendingNotifications.isNotEmpty()) {
                     TextButton(onClick = { showClearAllConfirm = true }) {
-                        Text("Clear all")
+                        Text(stringResource(R.string.inbox_clear_all))
                     }
                 }
             }
@@ -113,10 +116,10 @@ fun PendingAlertsSheet(
                             modifier = Modifier.size(32.dp)
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text("Inbox is clear", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.inbox_empty_title), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Real bank & e-wallet alerts will appear here automatically (promo spam filtered out).",
+                            stringResource(R.string.inbox_empty_body),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -146,16 +149,16 @@ fun PendingAlertsSheet(
     if (showClearAllConfirm) {
         AlertDialog(
             onDismissRequest = { showClearAllConfirm = false },
-            title = { Text("Clear all alerts?") },
-            text = { Text("Dismiss all ${state.pendingNotifications.size} pending bank alerts without logging them?") },
+            title = { Text(stringResource(R.string.inbox_clear_confirm_title)) },
+            text = { Text(stringResource(R.string.inbox_clear_confirm_body, state.pendingNotifications.size)) },
             confirmButton = {
                 Button(onClick = {
                     showClearAllConfirm = false
                     onDismissAll()
-                }) { Text("Clear all") }
+                }) { Text(stringResource(R.string.inbox_clear_all)) }
             },
             dismissButton = {
-                TextButton(onClick = { showClearAllConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showClearAllConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -209,10 +212,11 @@ fun PendingAlertReviewCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                val alertCurrency = state.walletsById[selectedWalletId]?.currency ?: state.settings.defaultCurrency
                 Text(
                     text = formatMoney(
                         if (alert.detectedType == "income") alert.detectedAmount else -alert.detectedAmount,
-                        "VND",
+                        alertCurrency,
                         showSign = alert.detectedType == "income"
                     ),
                     style = MaterialTheme.typography.titleMedium,
@@ -220,7 +224,7 @@ fun PendingAlertReviewCard(
                     color = if (alert.detectedType == "income") theme.incomeColor else theme.expenseColor
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_dismiss), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -268,7 +272,7 @@ fun PendingAlertReviewCard(
                         shape = CircleShape
                     ) {
                         Text(
-                            text = cat.name,
+                            text = localizedCategoryName(cat.name),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -290,7 +294,7 @@ fun PendingAlertReviewCard(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (approving) "Saving..." else "Approve")
+                    Text(stringResource(if (approving) R.string.inbox_saving else R.string.inbox_approve))
                 }
                 OutlinedButton(
                     onClick = { onEdit(alert, selectedCategory, selectedWalletId) },
@@ -298,7 +302,7 @@ fun PendingAlertReviewCard(
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Edit")
+                    Text(stringResource(R.string.action_edit))
                 }
             }
         }

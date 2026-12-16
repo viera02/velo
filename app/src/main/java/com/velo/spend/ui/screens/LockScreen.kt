@@ -30,9 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.velo.spend.R
 import com.velo.spend.ui.components.VeloBrandMark
 import com.velo.spend.ui.components.VeloTonalButton
 
@@ -62,7 +64,7 @@ fun LockScreen(
         if (expectedPin.isEmpty()) {
             // Standalone Android Fingerprint / Device Credential Lock Screen
             Text(
-                text = "Locked with biometrics",
+                text = stringResource(R.string.lock_biometrics_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -74,11 +76,11 @@ fun LockScreen(
             ) {
                 Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("Unlock with Fingerprint", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.lock_unlock_fingerprint), style = MaterialTheme.typography.titleMedium)
             }
         } else {
             Text(
-                text = if (error) "Incorrect PIN" else "Enter passcode",
+                text = stringResource(if (error) R.string.lock_incorrect_pin else R.string.lock_enter_passcode),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -136,9 +138,9 @@ fun LockScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 when (key) {
-                                    "DEL" -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    "DEL" -> Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = stringResource(R.string.cd_delete), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     "BIO" -> if (biometricEnabled) {
-                                        Icon(Icons.Rounded.Fingerprint, contentDescription = "Biometric", tint = MaterialTheme.colorScheme.primary)
+                                        Icon(Icons.Rounded.Fingerprint, contentDescription = stringResource(R.string.cd_biometric), tint = MaterialTheme.colorScheme.primary)
                                     }
                                     else -> Text(key, fontSize = 26.sp, fontWeight = FontWeight.Normal)
                                 }
@@ -153,7 +155,7 @@ fun LockScreen(
                 TextButton(onClick = onRequestBiometric) {
                     Icon(Icons.Rounded.Fingerprint, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Use Biometrics")
+                    Text(stringResource(R.string.lock_use_biometrics))
                 }
             }
         }

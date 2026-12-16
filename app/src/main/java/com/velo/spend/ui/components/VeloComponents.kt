@@ -121,6 +121,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.velo.spend.R
+import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.ui.theme.LocalVeloTheme
 import java.text.NumberFormat
 import java.util.Locale
@@ -133,51 +136,73 @@ import kotlin.math.roundToLong
 
 fun formatMoney(amount: Long, currency: String = "VND", hide: Boolean = false, showSign: Boolean = false): String {
     if (hide) return "••••••"
-    val nf = NumberFormat.getNumberInstance(Locale.US)
+    val spec = CurrencyRegistry.get(currency)
     val sign = when {
-        amount < 0 -> "-"
-        showSign && amount > 0 -> "+"
+        amount < 0L -> "-"
+        showSign && amount > 0L -> "+"
         else -> ""
     }
-    val formatted = nf.format(abs(amount))
-    return when (currency.uppercase()) {
-        "VND" -> "$sign$formatted ₫"
-        "USD" -> "$sign$$formatted"
-        "EUR" -> "$sign€$formatted"
-        "JPY" -> "$sign¥$formatted"
-        else -> "$sign$formatted $currency"
+    val numStr = formatNumberOnly(abs(amount), currency = currency, hide = false, showSign = false)
+    return if (spec.symbolAfter) {
+        "$sign$numStr ${spec.symbol}"
+    } else {
+        "$sign${spec.symbol}$numStr"
     }
 }
 
-fun currencySymbol(currency: String): String = when (currency.uppercase()) {
-    "VND" -> "₫"
-    "USD" -> "$"
-    "EUR" -> "€"
-    "JPY" -> "¥"
-    else -> currency
-}
+fun currencySymbol(currency: String): String = CurrencyRegistry.get(currency).symbol
 
-fun formatNumberOnly(amount: Long, hide: Boolean = false, showSign: Boolean = false): String {
+fun formatNumberOnly(
+    amount: Long,
+    hide: Boolean = false,
+    showSign: Boolean = false,
+    currency: String = "VND"
+): String {
     if (hide) return "••••••"
+    val spec = CurrencyRegistry.get(currency)
     val nf = NumberFormat.getNumberInstance(Locale.US)
     val sign = when {
-        amount < 0 -> "-"
-        showSign && amount > 0 -> "+"
+        amount < 0L -> "-"
+        showSign && amount > 0L -> "+"
         else -> ""
     }
-    return "$sign${nf.format(abs(amount))}"
-}
-
-fun formatCompactVnd(amount: Long): String {
     val absVal = abs(amount)
-    val sign = if (amount < 0) "-" else ""
-    return when {
-        absVal >= 1_000_000_000 -> "${sign}${String.format(Locale.US, "%.1fB", absVal / 1_000_000_000.0)}"
-        absVal >= 1_000_000 -> "${sign}${String.format(Locale.US, "%.1fM", absVal / 1_000_000.0)}"
-        absVal >= 1_000 -> "${sign}${absVal / 1_000}k"
-        else -> "$sign$absVal"
+    return if (spec.decimals == 2) {
+        val whole = absVal / 100L
+        val frac = absVal % 100L
+        "$sign${nf.format(whole)}.${frac.toString().padStart(2, '0')}"
+    } else {
+        "$sign${nf.format(absVal)}"
     }
 }
+
+fun formatCompactMoney(amount: Long, currency: String = "VND"): String {
+    val spec = CurrencyRegistry.get(currency)
+    val sign = if (amount < 0L) "-" else ""
+    val prefix = if (spec.code == "VND" || spec.symbolAfter) "" else spec.symbol
+    val major = abs(amount).toDouble() / spec.scale.toDouble()
+    return when {
+        major >= 1_000_000_000.0 -> "${sign}${prefix}${String.format(Locale.US, "%.1fB", major / 1_000_000_000.0)}"
+        major >= 1_000_000.0 -> "${sign}${prefix}${String.format(Locale.US, "%.1fM", major / 1_000_000.0)}"
+        major >= 1_000.0 -> {
+            if (spec.decimals == 0) {
+                "${sign}${prefix}${(major / 1_000.0).toLong()}k"
+            } else {
+                val kStr = String.format(Locale.US, "%.1f", major / 1_000.0).removeSuffix(".0")
+                "${sign}${prefix}${kStr}k"
+            }
+        }
+        else -> {
+            if (spec.decimals == 2 && abs(amount) % 100L != 0L) {
+                "${sign}${prefix}${String.format(Locale.US, "%.2f", major)}"
+            } else {
+                "${sign}${prefix}${major.toLong()}"
+            }
+        }
+    }
+}
+
+fun formatCompactVnd(amount: Long): String = formatCompactMoney(amount, "VND")
 
 /** Crisp thin-stroke outlined category glyphs (ditching generic filled Material icons). */
 fun iconForKey(key: String): ImageVector = when (key.lowercase()) {
@@ -400,18 +425,25 @@ fun VeloMoneyText(
         )
         return
     }
-    val num = formatNumberOnly(amount, hide = false, showSign = showSign)
-    val sym = currencySymbol(currency)
-    val isPrefix = currency.uppercase() in listOf("USD", "EUR", "JPY")
+    val spec = CurrencyRegistry.get(currency)
+    val sign = when {
+        amount < 0L -> "-"
+        showSign && amount > 0L -> "+"
+        else -> ""
+    }
+    val absNum = formatNumberOnly(abs(amount), hide = false, showSign = false, currency = currency)
+    val sym = spec.symbol
+    val isPrefix = !spec.symbolAfter
     val symSize = (style.fontSize.value * 0.78f).sp
     val annotated = buildAnnotatedString {
+        append(sign)
         if (isPrefix) {
             withStyle(SpanStyle(fontSize = symSize, fontWeight = FontWeight.Normal, color = color.copy(alpha = symbolAlpha))) {
                 append(sym)
             }
-            append(num)
+            append(absNum)
         } else {
-            append(num)
+            append(absNum)
             withStyle(SpanStyle(fontSize = symSize, fontWeight = FontWeight.Normal, color = color.copy(alpha = symbolAlpha))) {
                 append(" $sym")
             }
@@ -908,7 +940,8 @@ fun CashflowBarChart(
     onSelectIndex: (Int?) -> Unit,
     incomeColor: Color,
     expenseColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    currency: String = "VND"
 ) {
     val haptic = LocalHapticFeedback.current
     val maxVal = points.maxOfOrNull { maxOf(it.income, it.expense) }?.coerceAtLeast(1L) ?: 1L
@@ -926,16 +959,16 @@ fun CashflowBarChart(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(incomeColor))
                     Spacer(Modifier.width(5.dp))
-                    Text("Inflow", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
+                    Text(stringResource(R.string.reports_inflow), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(expenseColor))
                     Spacer(Modifier.width(5.dp))
-                    Text("Outflow", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
+                    Text(stringResource(R.string.reports_outflow), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
                 }
             }
             Text(
-                text = "Peak ${formatCompactVnd(maxVal)}",
+                text = stringResource(R.string.reports_bar_peak, formatCompactMoney(maxVal, currency)),
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
             )
@@ -1164,9 +1197,12 @@ fun TrendLineChart(
     }
 }
 
-fun evalSimpleMath(expr: String): Long {
+fun evalSimpleMath(expr: String): Long = evalSimpleMathToMinor(expr, decimals = 0)
+
+fun evalSimpleMathToMinor(expr: String, decimals: Int = 0): Long {
     val clean = expr.replace("×", "*").replace("÷", "/").replace(",", "").trim()
     if (clean.isBlank()) return 0L
+    val scale = if (decimals == 2) 100.0 else 1.0
     return runCatching {
         val nums = mutableListOf<Double>()
         val ops = mutableListOf<Char>()
@@ -1176,7 +1212,8 @@ fun evalSimpleMath(expr: String): Long {
             if (ch.isDigit() || ch == '.') {
                 val start = i
                 while (i < clean.length && (clean[i].isDigit() || clean[i] == '.')) i++
-                nums.add(clean.substring(start, i).toDouble())
+                val token = clean.substring(start, i)
+                nums.add(token.toDoubleOrNull() ?: 0.0)
             } else if (ch in listOf('+', '-', '*', '/')) {
                 ops.add(ch)
                 i++
@@ -1207,7 +1244,7 @@ fun evalSimpleMath(expr: String): Long {
             res = if (ops[j] == '+') res + nums[j + 1] else res - nums[j + 1]
         }
         if (!res.isFinite()) return 0L
-        res.roundToLong().coerceIn(0L, 999_999_999_999L)
+        (res * scale).roundToLong().coerceIn(0L, 999_999_999_999L)
     }.getOrDefault(0L)
 }
 
@@ -1216,15 +1253,17 @@ fun evalSimpleMath(expr: String): Long {
 fun CalculatorNumpad(
     expression: String,
     onExpressionChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    allowDecimal: Boolean = false
 ) {
     val theme = LocalVeloTheme.current
     val haptic = LocalHapticFeedback.current
+    val bottomLeftKey = if (allowDecimal) "." else "000"
     val rows = listOf(
         listOf("7", "8", "9", "÷"),
         listOf("4", "5", "6", "×"),
         listOf("1", "2", "3", "-"),
-        listOf("000", "0", "DEL", "+")
+        listOf(bottomLeftKey, "0", "DEL", "+")
     )
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -1279,15 +1318,30 @@ fun CalculatorNumpad(
                                 when (key) {
                                     "DEL" -> if (expression.isNotEmpty()) onExpressionChange(expression.dropLast(1))
                                     "+", "-", "×", "÷" -> {
-                                        if (expression.isNotEmpty() && expression.last() !in listOf('+', '-', '×', '÷')) {
+                                        if (expression.isNotEmpty() && expression.last() !in listOf('+', '-', '×', '÷', '.')) {
                                             onExpressionChange(expression + key)
                                         }
                                     }
+                                    "." -> {
+                                        val currentOperand = expression.takeLastWhile { it.isDigit() || it == '.' }
+                                        if (!currentOperand.contains('.') && expression.length < 36) {
+                                            val prefix = if (currentOperand.isEmpty()) "0." else "."
+                                            onExpressionChange(expression + prefix)
+                                        }
+                                    }
                                     else -> {
-                                        val currentOperand = expression.takeLastWhile { it.isDigit() }
-                                        val nextOperand = currentOperand + key
-                                        if (nextOperand.length <= 12 && expression.length + key.length <= 36) {
-                                            onExpressionChange(expression + key)
+                                        val currentOperand = expression.takeLastWhile { it.isDigit() || it == '.' }
+                                        val dotIdx = currentOperand.indexOf('.')
+                                        if (dotIdx >= 0) {
+                                            val fracLen = currentOperand.length - dotIdx - 1
+                                            if (fracLen + key.length <= 2 && expression.length + key.length <= 36) {
+                                                onExpressionChange(expression + key)
+                                            }
+                                        } else {
+                                            val nextOperand = currentOperand + key
+                                            if (nextOperand.length <= 12 && expression.length + key.length <= 36) {
+                                                onExpressionChange(expression + key)
+                                            }
                                         }
                                     }
                                 }
@@ -1297,7 +1351,7 @@ fun CalculatorNumpad(
                         when (key) {
                             "DEL" -> Icon(
                                 Icons.AutoMirrored.Rounded.Backspace,
-                                contentDescription = "Backspace",
+                                contentDescription = stringResource(R.string.cd_backspace),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(19.dp)
                             )
@@ -1315,11 +1369,14 @@ fun CalculatorNumpad(
     }
 }
 
-/** Formats a raw integer string (with optional leading '-') using US-style thousands commas. */
+/** Formats a raw integer or decimal string (with optional leading '-') using US-style thousands commas on the integer part. */
 fun formatRawIntegerWithCommas(raw: String): String {
     if (raw.isEmpty()) return ""
-    val negative = raw.startsWith("-")
-    val digits = if (negative) raw.substring(1) else raw
+    val dotIdx = raw.indexOf('.')
+    val intPartRaw = if (dotIdx >= 0) raw.substring(0, dotIdx) else raw
+    val fracPart = if (dotIdx >= 0) raw.substring(dotIdx) else ""
+    val negative = intPartRaw.startsWith("-")
+    val digits = if (negative) intPartRaw.substring(1) else intPartRaw
     if (digits.length <= 3) return raw
     val sb = StringBuilder(raw.length + digits.length / 3)
     if (negative) sb.append('-')
@@ -1330,27 +1387,44 @@ fun formatRawIntegerWithCommas(raw: String): String {
         }
         sb.append(digits[i])
     }
+    sb.append(fracPart)
     return sb.toString()
 }
 
-/** Strips non-digits (preserving optional leading '-'), removes redundant leading zeros, and caps digit count. */
+/** Strips non-digits (preserving optional leading '-' and optional decimal '.XX'), removes redundant leading zeros, and caps digit count. */
 fun sanitizeMoneyInput(
     raw: String,
     maxDigits: Int = 12,
-    allowNegative: Boolean = false
+    allowNegative: Boolean = false,
+    allowDecimal: Boolean = false
 ): String {
     val isNeg = allowNegative && raw.trimStart().startsWith("-")
-    val digitsOnly = raw.filter(Char::isDigit).take(maxDigits)
-    val normalizedDigits = if (digitsOnly.length > 1) {
-        digitsOnly.trimStart('0').ifEmpty { "0" }
-    } else {
-        digitsOnly
+    if (!allowDecimal) {
+        val digitsOnly = raw.filter(Char::isDigit).take(maxDigits)
+        val normalizedDigits = if (digitsOnly.length > 1) {
+            digitsOnly.trimStart('0').ifEmpty { "0" }
+        } else {
+            digitsOnly
+        }
+        return if (isNeg) "-$normalizedDigits" else normalizedDigits
     }
-    return if (isNeg) "-$normalizedDigits" else normalizedDigits
+    val cleaned = raw.replace(",", "")
+    val dotIdx = cleaned.indexOf('.')
+    val intRaw = (if (dotIdx >= 0) cleaned.substring(0, dotIdx) else cleaned).filter(Char::isDigit).take(maxDigits)
+    val fracRaw = if (dotIdx >= 0) cleaned.substring(dotIdx + 1).filter(Char::isDigit).take(2) else ""
+    val normInt = if (intRaw.length > 1) {
+        intRaw.trimStart('0').ifEmpty { "0" }
+    } else if (intRaw.isEmpty() && dotIdx >= 0) {
+        "0"
+    } else {
+        intRaw
+    }
+    val combined = if (dotIdx >= 0) "$normInt.$fracRaw" else normInt
+    return if (isNeg) "-$combined" else combined
 }
 
 /**
- * Live thousands-separator visual transformation for raw integer strings (with optional leading '-').
+ * Live thousands-separator visual transformation for raw integer or decimal strings (with optional leading '-').
  * Keeps cursor placement and backspacing exact across inserted commas.
  */
 object ThousandsSeparatorVisualTransformation : VisualTransformation {
@@ -1360,15 +1434,21 @@ object ThousandsSeparatorVisualTransformation : VisualTransformation {
         if (formatted == original) {
             return TransformedText(AnnotatedString(formatted), OffsetMapping.Identity)
         }
+        val dotIdx = original.indexOf('.')
+        val intPartEnd = if (dotIdx >= 0) dotIdx else original.length
         val negative = original.startsWith("-")
         val signOffset = if (negative) 1 else 0
-        val digitCount = original.length - signOffset
-        val firstGroup = ((digitCount - 1) % 3) + 1
+        val intDigitCount = (intPartEnd - signOffset).coerceAtLeast(0)
+        val firstGroup = if (intDigitCount > 0) ((intDigitCount - 1) % 3) + 1 else 0
+        val totalCommas = if (intDigitCount > 3) (intDigitCount - 1) / 3 else 0
 
         val mapping = object : OffsetMapping {
             override fun originalToTransformed(offset: Int): Int {
                 val clamped = offset.coerceIn(0, original.length)
                 if (clamped <= signOffset) return clamped
+                if (clamped > intPartEnd) {
+                    return (clamped + totalCommas).coerceIn(0, formatted.length)
+                }
                 val d = clamped - signOffset
                 val prevDigitIdx = d - 1
                 val commasBefore = if (prevDigitIdx < firstGroup) 0 else 1 + (prevDigitIdx - firstGroup) / 3
@@ -1389,7 +1469,8 @@ object ThousandsSeparatorVisualTransformation : VisualTransformation {
 }
 
 /**
- * Outlined numeric input with live thousands commas, currency suffix, and an optional '+000' shortcut for VND.
+ * Outlined numeric input with live thousands commas, currency prefix/suffix, decimal support for cent-based
+ * currencies, and a '+000' shortcut for zero-decimal currencies (VND, JPY, KRW, IDR).
  */
 @Composable
 fun VeloMoneyOutlinedField(
@@ -1406,9 +1487,11 @@ fun VeloMoneyOutlinedField(
 ) {
     val haptic = LocalHapticFeedback.current
     val theme = LocalVeloTheme.current
+    val spec = CurrencyRegistry.get(currency)
+    val allowDecimal = spec.decimals > 0
+    val supportsTripleZero = showTripleZeroShortcut && spec.supportsTripleZero
     val digitsOnly = value.filter(Char::isDigit)
-    val canAppendTripleZero = showTripleZeroShortcut &&
-        currency.equals("VND", ignoreCase = true) &&
+    val canAppendTripleZero = supportsTripleZero &&
         digitsOnly.isNotEmpty() &&
         digitsOnly != "0" &&
         digitsOnly.length + 3 <= maxDigits
@@ -1416,17 +1499,34 @@ fun VeloMoneyOutlinedField(
     OutlinedTextField(
         value = value,
         onValueChange = { raw ->
-            onValueChange(sanitizeMoneyInput(raw, maxDigits = maxDigits, allowNegative = allowNegative))
-        },
-        label = { Text(label) },
-        placeholder = { Text("0") },
-        suffix = {
-            Text(
-                text = currencySymbol(currency),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            onValueChange(
+                sanitizeMoneyInput(
+                    raw = raw,
+                    maxDigits = maxDigits,
+                    allowNegative = allowNegative,
+                    allowDecimal = allowDecimal
+                )
             )
         },
-        trailingIcon = if (showTripleZeroShortcut && currency.equals("VND", ignoreCase = true)) {
+        label = { Text(label) },
+        placeholder = { Text(if (allowDecimal) "0.00" else "0") },
+        prefix = if (!spec.symbolAfter) {
+            {
+                Text(
+                    text = "${spec.symbol} ",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else null,
+        suffix = if (spec.symbolAfter) {
+            {
+                Text(
+                    text = spec.symbol,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else null,
+        trailingIcon = if (supportsTripleZero) {
             {
                 Surface(
                     modifier = Modifier
@@ -1438,7 +1538,8 @@ fun VeloMoneyOutlinedField(
                                 sanitizeMoneyInput(
                                     value + "000",
                                     maxDigits = maxDigits,
-                                    allowNegative = allowNegative
+                                    allowNegative = allowNegative,
+                                    allowDecimal = false
                                 )
                             )
                         },
@@ -1460,7 +1561,9 @@ fun VeloMoneyOutlinedField(
             }
         } else null,
         visualTransformation = ThousandsSeparatorVisualTransformation,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (allowDecimal) KeyboardType.Decimal else KeyboardType.Number
+        ),
         isError = isError,
         singleLine = true,
         shape = shape,
@@ -1500,7 +1603,7 @@ fun VeloCycleArrowBar(
             ) {
                 Icon(
                     Icons.Rounded.ChevronLeft,
-                    contentDescription = "Previous cycle",
+                    contentDescription = stringResource(R.string.cd_prev_cycle),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1539,7 +1642,7 @@ fun VeloCycleArrowBar(
             ) {
                 Icon(
                     Icons.Rounded.ChevronRight,
-                    contentDescription = "Next cycle",
+                    contentDescription = stringResource(R.string.cd_next_cycle),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )

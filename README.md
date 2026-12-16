@@ -40,7 +40,7 @@ Velo is a local Android expense and cashflow tracker with no `INTERNET` permissi
   </tr>
 </table>
 
-*Preview screens use sample VND data. Fresh installs start empty with default categories and `0 ₫` Main Bank and Cash wallets.*
+*Preview screens use sample VND data. Fresh installs open a quick first-run setup for language, base currency, theme, and budget cycle, then start empty with default categories and `0` Main Bank and Cash wallets.*
 
 ## Download
 
@@ -53,7 +53,8 @@ Grab the latest signed Android APK from the [Releases](https://github.com/vytr09
 - Assign each wallet a role (`Spending`, `Reserve`, or `Savings`) so day-to-day cash stays separate from emergency funds and long-term savings.
 - Switch the home summary between immediately spendable cash and total net worth across all wallets.
 - Track term deposits with maturity dates, countdown badges, and annual percentage yield (APY).
-- Hold balances in multiple currencies and convert them to VND for combined totals and reports.
+- Hold balances across 12 supported currencies (`VND`, `USD`, `EUR`, `GBP`, `JPY`, `KRW`, `SGD`, `AUD`, `CAD`, `THB`, `CNY`, and `IDR`), choose any base display currency, and customize per-account exchange rates offline.
+- Use integer minor-unit storage so zero-decimal currencies (`VND`, `JPY`, `KRW`, `IDR`) get a `+000` shortcut while decimal currencies (`USD`, `EUR`, `GBP`, etc.) support exact cents.
 
 ### Payday-to-payday cycle
 
@@ -64,7 +65,8 @@ Grab the latest signed Android APK from the [Releases](https://github.com/vytr09
 
 - Categories sort by frequency so your most-used options stay near the bottom of the screen.
 - Recurring entry combinations are suggested as habit templates based on past transactions.
-- The amount pad includes inline arithmetic and a `000` key for fast VND input.
+- The amount pad includes inline arithmetic, switching between a `000` key for zero-decimal currencies and `.` for decimal currencies.
+- Money inputs across budgets, bills, debts, goals, and account balances format thousands separators live as you type.
 - Account-to-account transfers support bank fees in the same entry without counting the transfer itself as an expense.
 
 ### Bank notification capture
@@ -85,7 +87,14 @@ Grab the latest signed Android APK from the [Releases](https://github.com/vytr09
 
 - Compare category totals against the previous cycle to see which categories rose or fell the most.
 - Inspect spending intensity day by day on an interactive cycle heatmap.
-- View category breakdowns in a donut chart, 6-cycle income vs. expense cashflow bars, and a historical net worth line.
+- View category breakdowns in a donut chart, 6-cycle income vs. expense cashflow bars, and a historical net worth line with cycle windows and cycle-over-cycle deltas.
+
+### Languages and first-run setup
+
+- Full English and Vietnamese localization (`values/strings.xml` and `values-vi/strings.xml`) with an in-app language picker (`System Default`, `English`, `Tiếng Việt`) synced with Android per-app language settings.
+- Built-in categories localize automatically in the UI while keeping stable canonical keys in SQLite so switching languages never breaks existing transactions or budgets.
+- Fresh installs launch into a single-screen setup guide to pick language, base currency, theme, and budget cycle before creating the initial wallets.
+- Adding another language only requires adding a new `app/src/main/res/values-<lang>/strings.xml` file and registering its tag in `locales_config.xml` and `LocaleHelper.kt`.
 
 ### Themes, icons, and backups
 
@@ -136,6 +145,9 @@ app/src/main/java/com/velo/spend/
 │   │   └── VeloRepository.kt        # Data access, backup/restore, CSV export, aggregation helpers
 │   └── util/
 │       ├── AppIconManager.kt        # Dynamic launcher icon switching via PackageManager
+│       ├── CategoryLocalization.kt  # Canonical DB category names to localized labels
+│       ├── CurrencyRegistry.kt      # 12 currencies, minor-unit math, FX conversion, presets
+│       ├── LocaleHelper.kt          # Per-app locale switching (API 26 to 35)
 │       └── PaydayCycle.kt           # Payday cycle boundaries & Vietnam holiday shifting
 ├── service/
 │   ├── BankNotificationListener.kt  # On-device parser for 15 bank & e-wallet packages
@@ -150,7 +162,8 @@ app/src/main/java/com/velo/spend/
 │   │   ├── PendingAlertsSheet.kt    # Review & approve captured bank notifications
 │   │   ├── PlanningScreen.kt        # Budgets, recurring bills, debts, savings goals
 │   │   ├── AnalyticsScreen.kt       # Movers, daily heatmap, donut, cashflow, net worth
-│   │   ├── SettingsScreen.kt        # Themes, icons, cycle config, security, JSON/CSV I/O
+│   │   ├── SettingsScreen.kt        # Currency, language, themes, icons, cycle, security, JSON/CSV I/O
+│   │   ├── OnboardingScreen.kt      # First-run language, currency, theme & budget cycle setup
 │   │   └── LockScreen.kt            # Biometric & PIN unlock screen
 │   ├── theme/
 │   │   └── VeloTheme.kt             # 6 color palettes & Plus Jakarta Sans typography

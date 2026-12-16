@@ -12,6 +12,8 @@ import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.prefs.VeloPrefs
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.widget.VeloWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -55,14 +57,16 @@ class VeloRepository(
         }
 
         if (dao.getWalletsOnce().isEmpty()) {
+            val cur = settings.defaultCurrency
+            val rate = CurrencyRegistry.defaultRateToVnd(cur)
             dao.insertWallet(
                 WalletEntity(
                     name = "Main Bank",
                     type = "Bank",
                     role = "spending",
-                    currency = "VND",
+                    currency = cur,
                     initialBalance = 0L,
-                    exchangeRateToVnd = 1.0,
+                    exchangeRateToVnd = rate,
                     colorHex = 0xFF38BDF8,
                     iconKey = "bank"
                 )
@@ -72,9 +76,9 @@ class VeloRepository(
                     name = "Cash",
                     type = "Cash",
                     role = "spending",
-                    currency = "VND",
+                    currency = cur,
                     initialBalance = 0L,
-                    exchangeRateToVnd = 1.0,
+                    exchangeRateToVnd = rate,
                     colorHex = 0xFF10B981,
                     iconKey = "wallet"
                 )
@@ -272,6 +276,8 @@ class VeloRepository(
         val settingsObj = JSONObject().apply {
             put("themeKey", settings.themeKey)
             put("appIconKey", settings.appIconKey)
+            put("defaultCurrency", settings.defaultCurrency)
+            put("languageTag", settings.languageTag)
             put("hideBalances", settings.hideBalances)
             put("showSpendableHero", settings.showSpendableHero)
             put("paydayCycleEnabled", settings.paydayCycleEnabled)
@@ -486,6 +492,14 @@ class VeloRepository(
                 val iconKey = s.optString("appIconKey", "wallet")
                 prefs.setAppIcon(iconKey)
                 com.velo.spend.data.util.AppIconManager.applyIcon(context, iconKey)
+            }
+            if (s.has("defaultCurrency")) {
+                prefs.setDefaultCurrency(s.optString("defaultCurrency", "VND"))
+            }
+            if (s.has("languageTag")) {
+                val tag = s.optString("languageTag", "")
+                prefs.setLanguageTag(tag)
+                LocaleHelper.persistTagSync(context, tag)
             }
             if (s.has("hideBalances")) prefs.setHideBalances(s.optBoolean("hideBalances", false))
             if (s.has("showSpendableHero")) prefs.setShowSpendableHero(s.optBoolean("showSpendableHero", false))
@@ -721,13 +735,22 @@ class VeloRepository(
         val settled = newPaid >= debt.totalAmount
         dao.updateDebt(debt.copy(paidAmount = newPaid, settled = settled))
         val today = LocalDate.now()
+        val settings = prefs.getSettingsOnce()
         val wallets = dao.getWalletsOnce()
         val targetWallet = wallets.firstOrNull { it.id == walletId } ?: wallets.firstOrNull()
+        val targetCurrency = targetWallet?.currency ?: settings.defaultCurrency
+        val txAmount = CurrencyRegistry.convertMinor(
+            amountMinor = effectivePay,
+            fromCurrency = settings.defaultCurrency,
+            fromRateToVnd = CurrencyRegistry.defaultRateToVnd(settings.defaultCurrency),
+            toCurrency = targetCurrency,
+            toRateToVnd = targetWallet?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(targetCurrency)
+        )
         dao.insertTransaction(
             TransactionEntity(
                 type = if (debt.direction == "owe_me") "income" else "expense",
-                amount = effectivePay,
-                currency = targetWallet?.currency ?: "VND",
+                amount = txAmount,
+                currency = targetCurrency,
                 categoryName = if (debt.direction == "owe_me") "Other Income" else "Repayment",
                 walletId = targetWallet?.id ?: walletId,
                 dateIso = today.toString(),

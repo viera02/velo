@@ -1,5 +1,6 @@
 package com.velo.spend
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -69,10 +71,12 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.ui.screens.AddTransactionSheet
 import com.velo.spend.ui.screens.AnalyticsScreen
 import com.velo.spend.ui.screens.DashboardScreen
 import com.velo.spend.ui.screens.LockScreen
+import com.velo.spend.ui.screens.OnboardingScreen
 import com.velo.spend.ui.screens.PendingAlertsSheet
 import com.velo.spend.ui.screens.PlanningScreen
 import com.velo.spend.ui.screens.SettingsScreen
@@ -87,6 +91,10 @@ class MainActivity : FragmentActivity() {
     private val openAddSignal = mutableStateOf(false)
     private val relockEpoch = mutableStateOf(0)
     private var lastBackgroundMillis: Long = 0L
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.wrapContext(newBase))
+    }
 
     override fun onStop() {
         super.onStop()
@@ -110,6 +118,8 @@ class MainActivity : FragmentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             var unlocked by rememberSaveable { mutableStateOf(false) }
+            var showSetupGuideRevisit by rememberSaveable { mutableStateOf(false) }
+            var previewThemeOverride by rememberSaveable { mutableStateOf<String?>(null) }
 
             LaunchedEffect(relockEpoch.value) {
                 if (relockEpoch.value > 0 && (state.settings.pinCode.isNotEmpty() || state.settings.biometricEnabled)) {
@@ -117,7 +127,8 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            VeloTheme(themeKey = state.settings.themeKey) {
+            val activeThemeKey = previewThemeOverride ?: state.settings.themeKey
+            VeloTheme(themeKey = activeThemeKey) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -128,6 +139,33 @@ class MainActivity : FragmentActivity() {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(MaterialTheme.colorScheme.background)
+                        )
+                    } else if (!state.settings.onboardingCompleted || showSetupGuideRevisit) {
+                        val isRevisit = state.settings.onboardingCompleted && showSetupGuideRevisit
+                        OnboardingScreen(
+                            settings = state.settings,
+                            isRevisit = isRevisit,
+                            onPreviewTheme = { key -> previewThemeOverride = key },
+                            onPreviewLanguage = { tag ->
+                                viewModel.setLanguageTag(tag)
+                                LocaleHelper.applyLanguage(this@MainActivity, tag, this@MainActivity)
+                            },
+                            onComplete = { currency, languageTag, themeKey, paydayEnabled, paydayDay ->
+                                previewThemeOverride = null
+                                showSetupGuideRevisit = false
+                                viewModel.completeOnboarding(
+                                    currency = currency,
+                                    languageTag = languageTag,
+                                    themeKey = themeKey,
+                                    paydayEnabled = paydayEnabled,
+                                    paydayDay = paydayDay
+                                )
+                                LocaleHelper.applyLanguage(this@MainActivity, languageTag, this@MainActivity)
+                            },
+                            onDismissRevisit = {
+                                previewThemeOverride = null
+                                showSetupGuideRevisit = false
+                            }
                         )
                     } else {
                         val hasSecurityLock = state.settings.pinCode.isNotEmpty() || state.settings.biometricEnabled
@@ -159,6 +197,11 @@ class MainActivity : FragmentActivity() {
                                 openAddImmediately = openAddSignal.value,
                                 onConsumedOpenAdd = { openAddSignal.value = false },
                                 onSecurityConfigured = { unlocked = true },
+                                onOpenSetupGuide = { showSetupGuideRevisit = true },
+                                onApplyLanguage = { tag ->
+                                    viewModel.setLanguageTag(tag)
+                                    LocaleHelper.applyLanguage(this@MainActivity, tag, this@MainActivity)
+                                },
                                 onVerifyBiometricForEnable = { onVerified ->
                                     triggerBiometricPrompt(
                                         allowDeviceCredential = true,
@@ -196,8 +239,8 @@ class MainActivity : FragmentActivity() {
                 }
             )
             val builder = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Unlock Velo")
-                .setSubtitle("Verify your identity to access your finances")
+                .setTitle(getString(R.string.biometric_title))
+                .setSubtitle(getString(R.string.biometric_subtitle))
             if (allowDeviceCredential && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 builder.setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_STRONG or
@@ -205,7 +248,9 @@ class MainActivity : FragmentActivity() {
                         BiometricManager.Authenticators.DEVICE_CREDENTIAL
                 )
             } else {
-                builder.setNegativeButtonText(if (allowDeviceCredential) "Cancel" else "Use PIN")
+                builder.setNegativeButtonText(
+                    getString(if (allowDeviceCredential) R.string.action_cancel else R.string.biometric_use_pin)
+                )
             }
             prompt.authenticate(builder.build())
         }
@@ -222,13 +267,15 @@ private fun VeloMainScaffold(
     openAddImmediately: Boolean,
     onConsumedOpenAdd: () -> Unit,
     onSecurityConfigured: () -> Unit,
+    onOpenSetupGuide: () -> Unit,
+    onApplyLanguage: (String) -> Unit,
     onVerifyBiometricForEnable: (() -> Unit) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val theme = LocalVeloTheme.current
     val haptic = LocalHapticFeedback.current
-    var currentTab by remember { mutableStateOf("home") }
-    var previousTab by remember { mutableStateOf("home") }
+    var currentTab by rememberSaveable { mutableStateOf("home") }
+    var previousTab by rememberSaveable { mutableStateOf("home") }
     var ledgerCategoryFilter by remember { mutableStateOf<String?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
     var showInboxSheet by remember { mutableStateOf(false) }
@@ -387,6 +434,15 @@ private fun VeloMainScaffold(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.setAppIcon(key)
                     },
+                    onSelectCurrency = { code ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        viewModel.setDefaultCurrency(code)
+                    },
+                    onSelectLanguage = { tag ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onApplyLanguage(tag)
+                    },
+                    onOpenSetupGuide = onOpenSetupGuide,
                     onSetPin = { pin ->
                         if (pin.isNotEmpty()) onSecurityConfigured()
                         viewModel.setPinCode(pin)
@@ -476,7 +532,7 @@ private fun VeloMainScaffold(
                     ) {
                         DockItem(
                             icon = Icons.Rounded.Home,
-                            label = "Home",
+                            label = stringResource(R.string.nav_home),
                             selected = currentTab == "home",
                             onClick = {
                                 if (currentTab != "home") {
@@ -488,7 +544,7 @@ private fun VeloMainScaffold(
                         )
                         DockItem(
                             icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-                            label = "Ledger",
+                            label = stringResource(R.string.nav_ledger),
                             selected = currentTab == "tx",
                             onClick = {
                                 if (currentTab != "tx") {
@@ -535,14 +591,14 @@ private fun VeloMainScaffold(
                         ) {
                             Icon(
                                 Icons.Rounded.Add,
-                                contentDescription = "Add transaction",
+                                contentDescription = stringResource(R.string.cd_add_transaction),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(23.dp)
                             )
                         }
                         DockItem(
                             icon = Icons.Rounded.BarChart,
-                            label = "Reports",
+                            label = stringResource(R.string.nav_reports),
                             selected = currentTab == "analytics",
                             onClick = {
                                 if (currentTab != "analytics") {
@@ -554,7 +610,7 @@ private fun VeloMainScaffold(
                         )
                         DockItem(
                             icon = Icons.Rounded.AccountBalanceWallet,
-                            label = "Plan",
+                            label = stringResource(R.string.nav_plan),
                             selected = currentTab == "planning",
                             onClick = {
                                 if (currentTab != "planning") {

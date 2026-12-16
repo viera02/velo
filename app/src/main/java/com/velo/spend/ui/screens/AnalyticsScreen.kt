@@ -32,13 +32,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.velo.spend.R
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CashflowBarChart
 import com.velo.spend.ui.components.DonutChart
 import com.velo.spend.ui.components.DonutSlice
@@ -52,7 +58,7 @@ import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloMoneyText
 import com.velo.spend.ui.components.VeloSegmentedControl
 import com.velo.spend.ui.components.VeloVerticalHairline
-import com.velo.spend.ui.components.formatCompactVnd
+import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
@@ -71,6 +77,9 @@ fun AnalyticsScreen(
     onInspectCategory: (String) -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
+    val ctx = LocalContext.current
+    val locale = LocaleHelper.activeLocale(ctx)
+    val baseCurrency = state.settings.defaultCurrency
     val haptic = LocalHapticFeedback.current
     val hide = state.settings.hideBalances
     var range by remember { mutableStateOf("month") }
@@ -118,16 +127,18 @@ fun AnalyticsScreen(
         }
     }
 
-    fun txVnd(amount: Long, walletId: Long): Long {
-        val rate = state.walletsById[walletId]?.exchangeRateToVnd ?: 1.0
-        return (amount * rate).toLong()
+    fun txBase(amount: Long, walletId: Long, txCurrency: String = baseCurrency): Long {
+        val w = state.walletsById[walletId]
+        val fromCur = w?.currency ?: txCurrency
+        val fromRate = w?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(fromCur)
+        return CurrencyRegistry.convertMinor(amount, fromCur, fromRate, baseCurrency)
     }
 
-    val totalInc = remember(scopedTxs, state.walletsById) {
-        scopedTxs.filter { it.type == "income" }.sumOf { txVnd(it.amount, it.walletId) }
+    val totalInc = remember(scopedTxs, state.walletsById, baseCurrency) {
+        scopedTxs.filter { it.type == "income" }.sumOf { txBase(it.amount, it.walletId, it.currency) }
     }
-    val totalExp = remember(scopedTxs, state.walletsById) {
-        scopedTxs.filter { it.type == "expense" }.sumOf { txVnd(it.amount, it.walletId) }
+    val totalExp = remember(scopedTxs, state.walletsById, baseCurrency) {
+        scopedTxs.filter { it.type == "expense" }.sumOf { txBase(it.amount, it.walletId, it.currency) }
     }
 
     // Smart primary metric: never display absurd -10173% mid-month before payday!
@@ -137,25 +148,25 @@ fun AnalyticsScreen(
     val primaryMetricColor: Color
     if (hasReasonableSavingsRate) {
         val rate = ((totalInc - totalExp).toDouble() / totalInc.toDouble() * 100.0)
-        primaryMetricLabel = "SAVINGS RATE"
+        primaryMetricLabel = stringResource(R.string.metric_savings_rate)
         primaryMetricValue = String.format(Locale.US, "%+.1f%%", rate)
         primaryMetricColor = if (rate >= 0) theme.incomeColor else theme.expenseColor
     } else if (range == "month" && state.prev3AvgExpense > 0L) {
         val pacePct = (totalExp.toDouble() / state.prev3AvgExpense.toDouble() * 100.0).toInt()
-        primaryMetricLabel = "VS 3M PACE"
-        primaryMetricValue = "$pacePct% of avg"
+        primaryMetricLabel = stringResource(R.string.metric_vs_3m_pace)
+        primaryMetricValue = stringResource(R.string.metric_pct_of_avg, pacePct)
         primaryMetricColor = if (pacePct <= 100) theme.incomeColor else theme.expenseColor
     } else {
-        primaryMetricLabel = "NET CASHFLOW"
+        primaryMetricLabel = stringResource(R.string.metric_net_cashflow)
         val net = totalInc - totalExp
-        primaryMetricValue = if (hide) "••••" else formatCompactVnd(net)
+        primaryMetricValue = if (hide) "••••" else formatCompactMoney(net, baseCurrency)
         primaryMetricColor = if (net >= 0) theme.incomeColor else theme.expenseColor
     }
 
-    val categoryTotals = remember(scopedTxs, donutType, state.walletsById) {
+    val categoryTotals = remember(scopedTxs, donutType, state.walletsById, baseCurrency) {
         scopedTxs.filter { it.type == donutType }
             .groupBy { it.categoryName }
-            .mapValues { (_, list) -> list.sumOf { txVnd(it.amount, it.walletId) } }
+            .mapValues { (_, list) -> list.sumOf { txBase(it.amount, it.walletId, it.currency) } }
             .entries
             .sortedByDescending { it.value }
     }
@@ -194,18 +205,18 @@ fun AnalyticsScreen(
         scopedTxs.filter { it.type == "expense" }.map { it.dateIso }.distinct().size.coerceAtLeast(1)
     }
     val dailyAvg = totalExp / activeDays
-    val biggestDay = remember(scopedTxs, state.walletsById) {
+    val biggestDay = remember(scopedTxs, state.walletsById, baseCurrency) {
         scopedTxs.filter { it.type == "expense" }
             .groupBy { it.dateIso }
-            .mapValues { (_, list) -> list.sumOf { txVnd(it.amount, it.walletId) } }
+            .mapValues { (_, list) -> list.sumOf { txBase(it.amount, it.walletId, it.currency) } }
             .maxByOrNull { it.value }
     }
 
     // Daily expense map & Month-over-Month movers for the active cycle
-    val dailySpendMap = remember(scopedTxs, state.walletsById) {
+    val dailySpendMap = remember(scopedTxs, state.walletsById, baseCurrency) {
         scopedTxs.filter { it.type == "expense" }
             .groupBy { it.dateIso }
-            .mapValues { (_, list) -> list.sumOf { txVnd(it.amount, it.walletId) } }
+            .mapValues { (_, list) -> list.sumOf { txBase(it.amount, it.walletId, it.currency) } }
     }
     val dailyTxsMap = remember(scopedTxs) {
         scopedTxs.filter { it.type == "expense" }.groupBy { it.dateIso }
@@ -223,16 +234,16 @@ fun AnalyticsScreen(
     val noSpendDaysCount = remember(cycleDays, dailySpendMap, today) {
         cycleDays.count { d -> !d.isAfter(today) && (dailySpendMap[d.toString()] ?: 0L) == 0L }
     }
-    val prevCycleExp = remember(prevCycleTxs, state.walletsById) {
-        prevCycleTxs.sumOf { txVnd(it.amount, it.walletId) }
+    val prevCycleExp = remember(prevCycleTxs, state.walletsById, baseCurrency) {
+        prevCycleTxs.sumOf { txBase(it.amount, it.walletId, it.currency) }
     }
-    val categoryMovers = remember(scopedTxs, prevCycleTxs, state.walletsById) {
+    val categoryMovers = remember(scopedTxs, prevCycleTxs, state.walletsById, baseCurrency) {
         val curMap = scopedTxs.filter { it.type == "expense" }
             .groupBy { it.categoryName }
-            .mapValues { (_, l) -> l.sumOf { txVnd(it.amount, it.walletId) } }
+            .mapValues { (_, l) -> l.sumOf { txBase(it.amount, it.walletId, it.currency) } }
         val prevMap = prevCycleTxs
             .groupBy { it.categoryName }
-            .mapValues { (_, l) -> l.sumOf { txVnd(it.amount, it.walletId) } }
+            .mapValues { (_, l) -> l.sumOf { txBase(it.amount, it.walletId, it.currency) } }
         (curMap.keys + prevMap.keys).map { cat ->
             val cur = curMap[cat] ?: 0L
             val prev = prevMap[cat] ?: 0L
@@ -258,13 +269,16 @@ fun AnalyticsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "Reports",
+                    stringResource(R.string.reports_title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (range == "month") {
+                    val localizedCycleTitle = remember(state.selectedMonth, pdEnabled, pdDay, pdShift, locale) {
+                        PaydayCycle.formatCycleTitle(state.selectedMonth, pdEnabled, pdDay, pdShift, locale)
+                    }
                     VeloCycleArrowBar(
-                        title = state.selectedCycleTitle.ifBlank { formatMonthTitle(state.selectedMonth) },
+                        title = localizedCycleTitle,
                         isCurrentCycle = state.selectedMonth == state.currentMonthIso,
                         onShiftMonth = onShiftMonth,
                         onJumpCurrent = { onSelectMonth(state.currentMonthIso) }
@@ -273,7 +287,12 @@ fun AnalyticsScreen(
             }
             Spacer(Modifier.height(12.dp))
             VeloSegmentedControl(
-                options = listOf("month" to "Month", "3m" to "3M", "6m" to "6M", "all" to "All"),
+                options = listOf(
+                    "month" to stringResource(R.string.range_month),
+                    "3m" to stringResource(R.string.range_3m),
+                    "6m" to stringResource(R.string.range_6m),
+                    "all" to stringResource(R.string.range_all)
+                ),
                 selectedKey = range,
                 onSelect = { range = it }
             )
@@ -297,8 +316,8 @@ fun AnalyticsScreen(
                     VeloVerticalHairline(height = 34.dp)
                     Spacer(Modifier.width(16.dp))
                     MetricCell(
-                        label = "DAILY AVG",
-                        value = if (hide) "••••" else formatCompactVnd(dailyAvg),
+                        label = stringResource(R.string.metric_daily_avg),
+                        value = if (hide) "••••" else formatCompactMoney(dailyAvg, baseCurrency),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
@@ -311,20 +330,21 @@ fun AnalyticsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     MetricCell(
-                        label = "TOTAL OUTFLOW",
-                        value = if (hide) "••••" else formatCompactVnd(totalExp),
+                        label = stringResource(R.string.metric_total_outflow),
+                        value = if (hide) "••••" else formatCompactMoney(totalExp, baseCurrency),
                         color = theme.expenseColor,
                         modifier = Modifier.weight(1f)
                     )
                     VeloVerticalHairline(height = 34.dp)
                     Spacer(Modifier.width(16.dp))
                     MetricCell(
-                        label = "PEAK DAY",
+                        label = stringResource(R.string.metric_peak_day),
                         value = biggestDay?.let {
+                            val peakPat = if (locale.language.equals("vi", ignoreCase = true)) "d MMM" else "MMM d"
                             val prettyDate = runCatching {
-                                LocalDate.parse(it.key).format(DateTimeFormatter.ofPattern("MMM d", Locale.US))
+                                LocalDate.parse(it.key).format(DateTimeFormatter.ofPattern(peakPat, locale))
                             }.getOrDefault(it.key.takeLast(5))
-                            if (hide) "$prettyDate · ••••" else "$prettyDate · ${formatCompactVnd(it.value)}"
+                            if (hide) "$prettyDate · ••••" else "$prettyDate · ${formatCompactMoney(it.value, baseCurrency)}"
                         } ?: "—",
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
@@ -340,9 +360,8 @@ fun AnalyticsScreen(
                 val overallPct = if (prevCycleExp > 0L) {
                     ((overallDelta.toDouble() / prevCycleExp.toDouble()) * 100.0).roundToInt()
                 } else null
-                val compareLabel = if (pdEnabled) "vs Last Cycle" else "vs Last Month"
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Insights · $compareLabel")
+                    SectionHeader(stringResource(if (pdEnabled) R.string.reports_insights_cycle else R.string.reports_insights_month))
                     VeloCard {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -362,7 +381,11 @@ fun AnalyticsScreen(
                                         shape = CircleShape
                                     ) {
                                         Text(
-                                            text = if (hide) "$arrow ••% spend" else "$arrow ${abs(overallPct)}% (${formatCompactVnd(abs(overallDelta))})",
+                                            text = if (hide) {
+                                                stringResource(R.string.reports_spend_hidden, arrow)
+                                            } else {
+                                                "$arrow ${abs(overallPct)}% (${formatCompactMoney(abs(overallDelta), baseCurrency)})"
+                                            },
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = badgeColor,
@@ -375,7 +398,10 @@ fun AnalyticsScreen(
                                     shape = CircleShape
                                 ) {
                                     Text(
-                                        text = "$noSpendDaysCount no-spend day${if (noSpendDaysCount == 1) "" else "s"}",
+                                        text = stringResource(
+                                            if (noSpendDaysCount == 1) R.string.reports_no_spend_day else R.string.reports_no_spend_days,
+                                            noSpendDaysCount
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -399,7 +425,7 @@ fun AnalyticsScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = cat,
+                                                text = localizedCategoryName(cat),
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
@@ -409,8 +435,8 @@ fun AnalyticsScreen(
                                             Spacer(Modifier.width(8.dp))
                                             val deltaLabel = when {
                                                 hide -> "$arrow ••••"
-                                                pct != null -> "$arrow ${abs(pct)}% · ${formatCompactVnd(abs(delta))}"
-                                                else -> "$arrow ${formatCompactVnd(abs(delta))}"
+                                                pct != null -> "$arrow ${abs(pct)}% · ${formatCompactMoney(abs(delta), baseCurrency)}"
+                                                else -> "$arrow ${formatCompactMoney(abs(delta), baseCurrency)}"
                                             }
                                             Text(
                                                 text = deltaLabel,
@@ -435,12 +461,15 @@ fun AnalyticsScreen(
                 val leadingBlanks = (cycleDays.first().dayOfWeek.value - 1).coerceIn(0, 6) // Mon=0..Sun=6
                 val cells: List<LocalDate?> = List(leadingBlanks) { null } + cycleDays
                 val weeks = cells.chunked(7)
-                val dayFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US) }
+                val dayFmt = remember(locale) {
+                    val pat = if (locale.language.equals("vi", ignoreCase = true)) "EEE, d MMM" else "EEE, MMM d"
+                    DateTimeFormatter.ofPattern(pat, locale)
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Daily Spending · Tap a day",
-                        actionLabel = if (selectedHeatmapDay != null) "Clear" else null,
+                        title = stringResource(R.string.reports_daily_spending),
+                        actionLabel = if (selectedHeatmapDay != null) stringResource(R.string.action_clear) else null,
                         onAction = { selectedHeatmapDay = null }
                     )
                     VeloCard {
@@ -452,7 +481,15 @@ fun AnalyticsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                listOf("M", "T", "W", "T", "F", "S", "S").forEach { wd ->
+                                listOf(
+                                    stringResource(R.string.weekday_mon),
+                                    stringResource(R.string.weekday_tue),
+                                    stringResource(R.string.weekday_wed),
+                                    stringResource(R.string.weekday_thu),
+                                    stringResource(R.string.weekday_fri),
+                                    stringResource(R.string.weekday_sat),
+                                    stringResource(R.string.weekday_sun)
+                                ).forEach { wd ->
                                     Text(
                                         text = wd,
                                         style = MaterialTheme.typography.labelSmall,
@@ -553,17 +590,18 @@ fun AnalyticsScreen(
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = if (dayAmt == 0L) "No spending" else if (hide) "••••" else formatMoney(dayAmt, "VND"),
+                                                text = if (dayAmt == 0L) stringResource(R.string.reports_no_spending) else if (hide) "••••" else formatMoney(dayAmt, baseCurrency),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = if (dayAmt == 0L) theme.incomeColor else theme.expenseColor
                                             )
                                         }
                                         if (dayList.isNotEmpty()) {
+                                            val moreStr = if (dayList.size > 3) " ${stringResource(R.string.reports_more_items, dayList.size - 3)}" else ""
                                             val summary = dayList.take(3).joinToString(" · ") { tx ->
-                                                val lbl = tx.note.ifBlank { tx.categoryName }
-                                                if (hide) lbl else "$lbl (${formatCompactVnd(txVnd(tx.amount, tx.walletId))})"
-                                            } + if (dayList.size > 3) " +${dayList.size - 3} more" else ""
+                                                val lbl = tx.note.ifBlank { com.velo.spend.data.util.CategoryLocalization.display(ctx, tx.categoryName) }
+                                                if (hide) lbl else "$lbl (${formatCompactMoney(txBase(tx.amount, tx.walletId, tx.currency), baseCurrency)})"
+                                            } + moreStr
                                             Text(
                                                 text = summary,
                                                 style = MaterialTheme.typography.bodySmall,
@@ -580,7 +618,7 @@ fun AnalyticsScreen(
                                     horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("0 ₫", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(formatMoney(0L, baseCurrency), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.width(6.dp))
                                     listOf(
                                         theme.recessedSurface,
@@ -597,7 +635,7 @@ fun AnalyticsScreen(
                                         Spacer(Modifier.width(3.dp))
                                     }
                                     Spacer(Modifier.width(3.dp))
-                                    Text("Peak", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(stringResource(R.string.reports_peak_legend), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -609,15 +647,16 @@ fun AnalyticsScreen(
         // Interactive Category Breakdown Card
         item(key = "donut") {
             val focusedSlice = selectedSliceIdx?.let { slices.getOrNull(it) }
-            val centerLabel = focusedSlice?.label?.take(14) ?: if (donutType == "expense") "Spent" else "Earned"
-            val centerValue = if (hide) "••••" else formatCompactVnd(focusedSlice?.value ?: donutTotal)
+            val centerLabel = focusedSlice?.let { localizedCategoryName(it.label).take(14) }
+                ?: stringResource(if (donutType == "expense") R.string.reports_spent else R.string.reports_earned)
+            val centerValue = if (hide) "••••" else formatCompactMoney(focusedSlice?.value ?: donutTotal, baseCurrency)
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(
-                    title = "Breakdown · Tap slice to inspect",
+                    title = stringResource(R.string.reports_breakdown),
                     actionLabel = when {
-                        focusedSlice != null && focusedSlice.label != "Other" -> "View in Ledger →"
-                        selectedSliceIdx != null -> "Reset"
+                        focusedSlice != null && focusedSlice.label != "Other" -> stringResource(R.string.reports_view_in_ledger)
+                        selectedSliceIdx != null -> stringResource(R.string.action_reset)
                         else -> null
                     },
                     onAction = {
@@ -634,7 +673,10 @@ fun AnalyticsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         VeloSegmentedControl(
-                            options = listOf("expense" to "Outflow", "income" to "Inflow"),
+                            options = listOf(
+                                "expense" to stringResource(R.string.reports_outflow),
+                                "income" to stringResource(R.string.reports_inflow)
+                            ),
                             selectedKey = donutType,
                             onSelect = { donutType = it }
                         )
@@ -674,7 +716,7 @@ fun AnalyticsScreen(
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Text(
-                                    cat,
+                                    localizedCategoryName(cat),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                     modifier = Modifier.weight(1f)
@@ -687,7 +729,7 @@ fun AnalyticsScreen(
                                 Spacer(Modifier.width(12.dp))
                                 VeloMoneyText(
                                     amount = amt,
-                                    currency = "VND",
+                                    currency = baseCurrency,
                                     hide = hide,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                     color = MaterialTheme.colorScheme.onSurface
@@ -706,14 +748,14 @@ fun AnalyticsScreen(
         item(key = "bars") {
             val focusedMonth = selectedBarIdx?.let { state.sixMonthCashflow.getOrNull(it) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("6-Month Cashflow · Tap bar")
+                SectionHeader(stringResource(R.string.reports_cashflow_6m))
                 VeloCard {
                     Column(modifier = Modifier.padding(18.dp)) {
                         if (focusedMonth != null) {
                             val barPeriodLabel = if (pdEnabled && pdDay > 1) {
-                                PaydayCycle.formatCycleTitle(focusedMonth.monthIso, true, pdDay, pdShift)
+                                PaydayCycle.formatCycleTitle(focusedMonth.monthIso, true, pdDay, pdShift, locale)
                             } else {
-                                formatShortMonth(focusedMonth.monthIso)
+                                formatShortMonth(focusedMonth.monthIso, locale)
                             }
                             Row(
                                 modifier = Modifier
@@ -732,13 +774,13 @@ fun AnalyticsScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    "In ${if (hide) "••" else formatCompactVnd(focusedMonth.income)}",
+                                    stringResource(R.string.reports_bar_in, if (hide) "••" else formatCompactMoney(focusedMonth.income, baseCurrency)),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = theme.incomeColor,
                                     maxLines = 1
                                 )
                                 Text(
-                                    "Out ${if (hide) "••" else formatCompactVnd(focusedMonth.expense)}",
+                                    stringResource(R.string.reports_bar_out, if (hide) "••" else formatCompactMoney(focusedMonth.expense, baseCurrency)),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = theme.expenseColor,
                                     maxLines = 1
@@ -751,7 +793,8 @@ fun AnalyticsScreen(
                             selectedIndex = selectedBarIdx,
                             onSelectIndex = { selectedBarIdx = it },
                             incomeColor = theme.incomeColor,
-                            expenseColor = theme.expenseColor
+                            expenseColor = theme.expenseColor,
+                            currency = baseCurrency
                         )
                     }
                 }
@@ -767,13 +810,15 @@ fun AnalyticsScreen(
                 val prevPoint = state.netWorthHistory.getOrNull(activeIdx - 1)
                 val cycleDelta = prevPoint?.let { activePoint.balance - it.balance }
                 val isCurrentCyclePoint = activePoint.monthIso == state.currentMonthIso
-                val periodTitle = remember(activePoint.monthIso, pdEnabled, pdDay, pdShift, isCurrentCyclePoint) {
-                    val base = PaydayCycle.formatCycleTitle(activePoint.monthIso, pdEnabled, pdDay, pdShift)
-                    val prefix = if (isCurrentCyclePoint) "NOW · " else "END OF "
-                    "$prefix$base".uppercase(Locale.US)
+                val baseCycleText = remember(activePoint.monthIso, pdEnabled, pdDay, pdShift, locale) {
+                    PaydayCycle.formatCycleTitle(activePoint.monthIso, pdEnabled, pdDay, pdShift, locale)
                 }
+                val periodTitle = stringResource(
+                    if (isCurrentCyclePoint) R.string.reports_now_prefix else R.string.reports_end_of_prefix,
+                    baseCycleText
+                ).uppercase(locale)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionHeader("Net Worth Trajectory · Drag to scrub")
+                    SectionHeader(stringResource(R.string.reports_net_worth))
                     VeloCard {
                         Column(modifier = Modifier.padding(18.dp)) {
                             Row(
@@ -792,7 +837,7 @@ fun AnalyticsScreen(
                                     Spacer(Modifier.height(2.dp))
                                     VeloMoneyText(
                                         amount = activePoint.balance,
-                                        currency = "VND",
+                                        currency = baseCurrency,
                                         hide = hide,
                                         style = MaterialTheme.typography.titleLarge,
                                         color = MaterialTheme.colorScheme.primary
@@ -806,9 +851,9 @@ fun AnalyticsScreen(
                                     }
                                     val deltaText = when {
                                         hide -> "••••"
-                                        cycleDelta > 0L -> "+${formatCompactVnd(cycleDelta)}"
-                                        cycleDelta < 0L -> formatCompactVnd(cycleDelta)
-                                        else -> "0 ₫"
+                                        cycleDelta > 0L -> "+${formatCompactMoney(cycleDelta, baseCurrency)}"
+                                        cycleDelta < 0L -> formatCompactMoney(cycleDelta, baseCurrency)
+                                        else -> formatMoney(0L, baseCurrency)
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Surface(

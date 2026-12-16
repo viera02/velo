@@ -71,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -81,11 +82,15 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.velo.spend.R
 import com.velo.spend.data.model.CategoryEntity
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.repo.VeloRepository
 import com.velo.spend.data.util.AppIconManager
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.service.VeloReminderManager
 import com.velo.spend.ui.components.CategoryBadge
 import com.velo.spend.ui.components.SectionHeader
@@ -114,6 +119,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onSelectTheme: (String) -> Unit,
     onSelectAppIcon: (String) -> Unit = {},
+    onSelectCurrency: (String) -> Unit = {},
+    onSelectLanguage: (String) -> Unit = {},
+    onOpenSetupGuide: () -> Unit = {},
     onSetPin: (String) -> Unit,
     onSetBiometric: (Boolean) -> Unit,
     onSetAutoApprove: (Boolean) -> Unit,
@@ -128,6 +136,7 @@ fun SettingsScreen(
     onDeleteCategory: (CategoryEntity) -> Unit = {}
 ) {
     val ctx = LocalContext.current
+    val locale = LocaleHelper.activeLocale(ctx)
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val theme = LocalVeloTheme.current
@@ -158,6 +167,8 @@ fun SettingsScreen(
     }
 
     var showPinDialog by remember { mutableStateOf(false) }
+    var showCurrencyPicker by remember { mutableStateOf(false) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
     var showClearAlertsConfirm by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
@@ -167,10 +178,10 @@ fun SettingsScreen(
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             onSetRemindersEnabled(true)
-            Toast.makeText(ctx, "Bill & maturity reminders enabled", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, ctx.getString(R.string.toast_reminders_enabled), Toast.LENGTH_SHORT).show()
         } else {
             onSetRemindersEnabled(false)
-            Toast.makeText(ctx, "Allow notifications to receive bill reminders", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, ctx.getString(R.string.toast_reminders_perm), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -181,9 +192,9 @@ fun SettingsScreen(
                     val json = repo.exportToJson()
                     ctx.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                 }.onSuccess {
-                    Toast.makeText(ctx, "Saved full Velo snapshot!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.toast_backup_saved), Toast.LENGTH_SHORT).show()
                 }.onFailure {
-                    Toast.makeText(ctx, "Backup failed: ${it.localizedMessage ?: "error"}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.toast_backup_failed, it.localizedMessage ?: "error"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -196,9 +207,9 @@ fun SettingsScreen(
                     val csv = repo.exportToCsv()
                     ctx.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray(Charsets.UTF_8)) }
                 }.onSuccess {
-                    Toast.makeText(ctx, "Exported CSV!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.toast_csv_exported), Toast.LENGTH_SHORT).show()
                 }.onFailure {
-                    Toast.makeText(ctx, "Export failed: ${it.localizedMessage ?: "error"}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.toast_export_failed, it.localizedMessage ?: "error"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -218,10 +229,10 @@ fun SettingsScreen(
                     }
                 }.onSuccess { count ->
                     if (count != null) {
-                        Toast.makeText(ctx, "Imported $count new transaction(s)!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, ctx.getString(R.string.toast_imported_txs, count), Toast.LENGTH_SHORT).show()
                     }
                 }.onFailure {
-                    Toast.makeText(ctx, "Invalid JSON backup file", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, ctx.getString(R.string.toast_invalid_json), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -237,17 +248,111 @@ fun SettingsScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text("Preferences", style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+
+        // Currency, Language & Setup Guide
+        item {
+            val activeCurrency = CurrencyRegistry.get(state.settings.defaultCurrency)
+            val currentLangTag = state.settings.languageTag.ifBlank { LocaleHelper.getSavedTagSync(ctx) }
+            val currentLangLabel = when (currentLangTag) {
+                "en" -> "English"
+                "vi" -> "Tiếng Việt"
+                else -> stringResource(R.string.settings_language_system)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(stringResource(R.string.settings_section_currency_lang))
+                VeloCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCurrencyPicker = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_base_currency), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                stringResource(R.string.settings_base_currency_sub),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "${activeCurrency.code} ${activeCurrency.symbol}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    VeloHairline(insetStart = 16.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showLanguagePicker = true }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = currentLangLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    VeloHairline(insetStart = 16.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenSetupGuide() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_rerun_intro), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                stringResource(R.string.settings_rerun_intro_sub),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 
         // Luxury 6-Theme Picker
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("Appearance · 6 Themes")
+                SectionHeader(stringResource(R.string.settings_section_appearance))
                 VeloCard {
                     VeloThemes.forEachIndexed { idx, spec ->
                         val selected = state.settings.themeKey == spec.key
@@ -292,7 +397,7 @@ fun SettingsScreen(
                                 Text(spec.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.cd_selected), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             }
                         }
                         if (idx < VeloThemes.lastIndex) {
@@ -306,7 +411,7 @@ fun SettingsScreen(
         // Dynamic Home Screen App Icon Picker
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("App Icon")
+                SectionHeader(stringResource(R.string.settings_section_app_icon))
                 VeloCard {
                     Column(
                         modifier = Modifier.padding(vertical = 16.dp),
@@ -327,7 +432,7 @@ fun SettingsScreen(
                                                 onSelectAppIcon(opt.key)
                                                 Toast.makeText(
                                                     ctx,
-                                                    "App icon switched to ${opt.label}",
+                                                    ctx.getString(R.string.toast_icon_switched, opt.label),
                                                     Toast.LENGTH_SHORT
                                                 ).show()
                                             }
@@ -374,7 +479,7 @@ fun SettingsScreen(
                             }
                         }
                         Text(
-                            text = "Changes your Home screen & app drawer icon. Your launcher may take a second to refresh.",
+                            text = stringResource(R.string.settings_app_icon_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
@@ -387,7 +492,7 @@ fun SettingsScreen(
         // Bank & E-Wallet Notification Auto-Capture
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("Bank & E-Wallet Auto-Capture")
+                SectionHeader(stringResource(R.string.settings_section_autocapture))
                 VeloCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -395,7 +500,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Listener Status", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.settings_listener_status), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Surface(
                                 color = (if (notifAccessGranted) theme.incomeColor else theme.expenseColor).copy(alpha = 0.14f),
                                 shape = CircleShape
@@ -406,7 +511,7 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = if (notifAccessGranted) "Connected" else "Not enabled",
+                                        text = stringResource(if (notifAccessGranted) R.string.settings_listener_connected else R.string.settings_listener_disabled),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (notifAccessGranted) theme.incomeColor else theme.expenseColor
                                     )
@@ -422,7 +527,7 @@ fun SettingsScreen(
                             }
                         }
                         Text(
-                            "Smartly filters out bank promos, merges duplicate QR + balance alerts, and auto-matches VCB / MB / MoMo accounts.",
+                            stringResource(R.string.settings_autocapture_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -431,7 +536,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Auto-approve alerts", style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.settings_auto_approve), style = MaterialTheme.typography.bodyLarge)
                             Switch(
                                 checked = state.settings.autoApproveNotifications,
                                 onCheckedChange = onSetAutoApprove,
@@ -448,15 +553,15 @@ fun SettingsScreen(
                             if (notifAccessGranted) {
                                 VeloTonalButton(
                                     onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
-                                ) { Text("Manage", style = MaterialTheme.typography.labelMedium) }
+                                ) { Text(stringResource(R.string.action_manage), style = MaterialTheme.typography.labelMedium) }
                             } else {
                                 VeloTonalButton(
                                     onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } },
                                     accent = true
-                                ) { Text("Grant Access", style = MaterialTheme.typography.labelMedium) }
+                                ) { Text(stringResource(R.string.settings_grant_access), style = MaterialTheme.typography.labelMedium) }
                             }
                             VeloTonalButton(onClick = onSimulateNotif) {
-                                Text("Test Alert", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.settings_test_alert), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -468,8 +573,8 @@ fun SettingsScreen(
         if (state.pendingNotifications.isNotEmpty()) {
             item {
                 SectionHeader(
-                    title = "Pending Alerts (${state.pendingNotifications.size})",
-                    actionLabel = "Clear all",
+                    title = stringResource(R.string.settings_pending_alerts, state.pendingNotifications.size),
+                    actionLabel = stringResource(R.string.inbox_clear_all),
                     onAction = { showClearAlertsConfirm = true }
                 )
             }
@@ -490,15 +595,16 @@ fun SettingsScreen(
             val pdEnabled = state.settings.paydayCycleEnabled
             val pdDay = state.settings.paydayDay
             val pdShift = state.settings.paydayShiftBusinessDay
+            val nextPaydayPat = if (locale.language.equals("vi", ignoreCase = true)) "EEE, d MMM" else "EEE, MMM d"
             val nextPaydayPretty = runCatching {
-                LocalDate.parse(state.nextPaydayIso).format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
+                LocalDate.parse(state.nextPaydayIso).format(DateTimeFormatter.ofPattern(nextPaydayPat, locale))
             }.getOrDefault(state.nextPaydayIso)
             val chipColors = FilterChipDefaults.filterChipColors(
                 selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                 selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("Cycle & Reminders")
+                SectionHeader(stringResource(R.string.settings_section_cycle_reminders))
                 VeloCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -507,12 +613,19 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text("Payday-to-Payday Cycle", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(stringResource(R.string.settings_payday_cycle), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                 Text(
                                     text = if (pdEnabled) {
-                                        "${state.currentCycleTitle} · Next pay $nextPaydayPretty"
+                                        val curCycleLabel = PaydayCycle.formatCycleTitle(
+                                            state.currentMonthIso,
+                                            pdEnabled,
+                                            pdDay,
+                                            pdShift,
+                                            locale
+                                        )
+                                        stringResource(R.string.settings_payday_sub_on, curCycleLabel, nextPaydayPretty)
                                     } else {
-                                        "Standard calendar month (1st – end of month)"
+                                        stringResource(R.string.settings_payday_sub_off)
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -533,23 +646,29 @@ fun SettingsScreen(
 
                         AnimatedVisibility(visible = pdEnabled) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("PAYDAY DAY OF MONTH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.settings_payday_day_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
+                                    val isVi = locale.language.equals("vi", ignoreCase = true)
                                     listOf(5, 10, 15, 20, 25, 28).forEach { d ->
-                                        val suffix = when (d) {
-                                            1, 21 -> "st"
-                                            2, 22 -> "nd"
-                                            3, 23 -> "rd"
-                                            else -> "th"
+                                        val lbl = if (isVi) {
+                                            "$d"
+                                        } else {
+                                            val suffix = when (d) {
+                                                1, 21 -> "st"
+                                                2, 22 -> "nd"
+                                                3, 23 -> "rd"
+                                                else -> "th"
+                                            }
+                                            "$d$suffix"
                                         }
                                         FilterChip(
                                             selected = pdDay == d,
                                             onClick = { onSetPaydayCycle(true, d, pdShift) },
                                             colors = chipColors,
-                                            label = { Text("$d$suffix") }
+                                            label = { Text(lbl) }
                                         )
                                     }
                                 }
@@ -559,9 +678,9 @@ fun SettingsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                        Text("Shift weekends & VN holidays", style = MaterialTheme.typography.bodyLarge)
+                                        Text(stringResource(R.string.settings_payday_shift), style = MaterialTheme.typography.bodyLarge)
                                         Text(
-                                            "Moves Sat/Sun/holiday payday to closest prior business day",
+                                            stringResource(R.string.settings_payday_shift_sub),
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -589,9 +708,9 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text("Bill & Maturity Reminders", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(stringResource(R.string.settings_reminders), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                 Text(
-                                    "Offline alerts 3d before bills & 7d before term maturity",
+                                    stringResource(R.string.settings_reminders_sub),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -624,7 +743,7 @@ fun SettingsScreen(
         // Categories Manager Card
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("Categories · ${state.categories.size}")
+                SectionHeader(stringResource(R.string.settings_section_categories, state.categories.size))
                 VeloCard {
                     Row(
                         modifier = Modifier
@@ -635,16 +754,16 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Manage Categories", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.settings_manage_categories), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(
-                                "Edit names, icons, colors, or remove unused categories",
+                                stringResource(R.string.settings_manage_categories_sub),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
                             Icons.Rounded.ChevronRight,
-                            contentDescription = "Manage Categories",
+                            contentDescription = stringResource(R.string.settings_manage_categories),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -655,7 +774,7 @@ fun SettingsScreen(
         // Security
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("Security")
+                SectionHeader(stringResource(R.string.settings_section_security))
                 VeloCard {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
@@ -664,15 +783,15 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("App PIN Lock", style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.settings_pin_lock), style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    if (state.settings.pinCode.isEmpty()) "Disabled" else "4-digit PIN active",
+                                    stringResource(if (state.settings.pinCode.isEmpty()) R.string.settings_pin_disabled else R.string.settings_pin_active),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             VeloTonalButton(onClick = { showPinDialog = true }) {
-                                Text(if (state.settings.pinCode.isEmpty()) "Set PIN" else "Change", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(if (state.settings.pinCode.isEmpty()) R.string.settings_set_pin else R.string.action_change), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                         VeloHairline()
@@ -682,11 +801,15 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Biometric Unlock", style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.settings_biometric_unlock), style = MaterialTheme.typography.bodyLarge)
                                 Text(
-                                    text = if (!canUseBiometrics) "No fingerprint or screen lock enrolled"
-                                    else if (state.settings.biometricEnabled) "Active · Fingerprint / device lock"
-                                    else "Works standalone — no PIN needed",
+                                    text = stringResource(
+                                        when {
+                                            !canUseBiometrics -> R.string.settings_biometric_none
+                                            state.settings.biometricEnabled -> R.string.settings_biometric_active
+                                            else -> R.string.settings_biometric_standalone
+                                        }
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -711,15 +834,16 @@ fun SettingsScreen(
 
         // Full Snapshot Backup & Data
         item {
+            val backupPat = if (locale.language.equals("vi", ignoreCase = true)) "dd/MM, HH:mm" else "MMM d, HH:mm"
             val lastBackupStr = if (state.settings.lastBackupMillis > 0L) {
                 val dt = Instant.ofEpochMilli(state.settings.lastBackupMillis)
                     .atZone(ZoneId.systemDefault()).toLocalDateTime()
-                "Last snapshot: ${dt.format(DateTimeFormatter.ofPattern("MMM d, HH:mm", Locale.US))}"
+                stringResource(R.string.settings_last_snapshot, dt.format(DateTimeFormatter.ofPattern(backupPat, locale)))
             } else {
-                "Saves accounts, categories, budgets, bills, goals & all transactions"
+                stringResource(R.string.settings_backup_hint)
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader("Full Snapshot & Backup · ${state.transactions.size} Records")
+                SectionHeader(stringResource(R.string.settings_section_backup, state.transactions.size))
                 VeloCard {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -742,7 +866,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Save Backup", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.settings_save_backup), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                             }
                             VeloTonalButton(
                                 onClick = {
@@ -756,9 +880,9 @@ fun SettingsScreen(
                                                 putExtra(Intent.EXTRA_SUBJECT, "Velo Full Backup (${LocalDate.now()})")
                                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                             }
-                                            ctx.startActivity(Intent.createChooser(share, "Share Velo Full Snapshot"))
+                                            ctx.startActivity(Intent.createChooser(share, ctx.getString(R.string.share_snapshot_chooser)))
                                         }.onFailure {
-                                            Toast.makeText(ctx, "Share failed: ${it.localizedMessage ?: "error"}", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(ctx, ctx.getString(R.string.toast_share_failed, it.localizedMessage ?: "error"), Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 },
@@ -767,7 +891,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Share", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.action_share), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                             }
                         }
                         Row(
@@ -781,7 +905,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Export CSV", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.settings_export_csv), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                             }
                             VeloTonalButton(
                                 onClick = { importJsonLauncher.launch(arrayOf("application/json", "*/*")) },
@@ -790,7 +914,7 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text("Restore / Import", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                                Text(stringResource(R.string.settings_restore_import), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -799,13 +923,133 @@ fun SettingsScreen(
         }
     }
 
+    if (showCurrencyPicker) {
+        ModalBottomSheet(
+            onDismissRequest = { showCurrencyPicker = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Text(stringResource(R.string.settings_currency_picker_title), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.settings_currency_picker_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier.height(420.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(CurrencyRegistry.all, key = { it.code }) { spec ->
+                        val selected = state.settings.defaultCurrency.equals(spec.code, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSelectCurrency(spec.code)
+                                    showCurrencyPicker = false
+                                }
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else theme.recessedSurface,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = spec.symbol,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(spec.code, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    spec.displayName(locale),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = stringResource(R.string.cd_selected),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        VeloHairline(insetStart = 50.dp)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLanguagePicker) {
+        val currentTag = state.settings.languageTag.ifBlank { LocaleHelper.getSavedTagSync(ctx) }
+        AlertDialog(
+            onDismissRequest = { showLanguagePicker = false },
+            title = { Text(stringResource(R.string.settings_language_picker_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LocaleHelper.supportedLanguages.forEach { opt ->
+                        val selected = currentTag == opt.tag
+                        val label = opt.nativeLabel.ifBlank { stringResource(R.string.settings_language_system) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showLanguagePicker = false
+                                    onSelectLanguage(opt.tag)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                            if (selected) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = stringResource(R.string.cd_selected),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguagePicker = false }) { Text(stringResource(R.string.action_close)) }
+            }
+        )
+    }
+
     if (pendingRestoreRawJson != null) {
         val rawSnapshot = pendingRestoreRawJson!!
         AlertDialog(
             onDismissRequest = { pendingRestoreRawJson = null },
-            title = { Text("Velo Full Snapshot Detected") },
+            title = { Text(stringResource(R.string.settings_snapshot_detected_title)) },
             text = {
-                Text("Restore all accounts, categories, budgets, bills, goals, settings & transactions from this snapshot, or only merge new transactions?")
+                Text(stringResource(R.string.settings_snapshot_detected_body))
             },
             confirmButton = {
                 Button(
@@ -816,16 +1060,16 @@ fun SettingsScreen(
                                 .onSuccess { res ->
                                     Toast.makeText(
                                         ctx,
-                                        "Restored ${res.wallets} accounts & ${res.transactions} transactions!",
+                                        ctx.getString(R.string.toast_restored_snapshot, res.wallets, res.transactions),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
                                 .onFailure {
-                                    Toast.makeText(ctx, "Restore failed: ${it.localizedMessage ?: "error"}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(ctx, ctx.getString(R.string.toast_restore_failed, it.localizedMessage ?: "error"), Toast.LENGTH_SHORT).show()
                                 }
                         }
                     }
-                ) { Text("Restore All") }
+                ) { Text(stringResource(R.string.settings_restore_all)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -835,12 +1079,12 @@ fun SettingsScreen(
                             scope.launch {
                                 runCatching { repo.importFromMoneyLoverJson(rawSnapshot, defaultWalletId, replaceExisting = false) }
                                     .onSuccess { c ->
-                                        Toast.makeText(ctx, "Merged $c new transaction(s)!", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(ctx, ctx.getString(R.string.toast_merged_txs, c), Toast.LENGTH_SHORT).show()
                                     }
                             }
                         }
-                    ) { Text("Merge Tx Only") }
-                    TextButton(onClick = { pendingRestoreRawJson = null }) { Text("Cancel") }
+                    ) { Text(stringResource(R.string.settings_merge_tx_only)) }
+                    TextButton(onClick = { pendingRestoreRawJson = null }) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
         )
@@ -867,7 +1111,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Categories", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.settings_categories_sheet_title), style = MaterialTheme.typography.titleLarge)
                     VeloTonalButton(
                         onClick = { creatingNewCategory = true },
                         accent = true,
@@ -875,12 +1119,15 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("New", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.action_new), style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 VeloSegmentedControl(
-                    options = listOf("expense" to "Expense", "income" to "Income"),
+                    options = listOf(
+                        "expense" to stringResource(R.string.type_expense),
+                        "income" to stringResource(R.string.type_income)
+                    ),
                     selectedKey = catTab,
                     onSelect = { catTab = it }
                 )
@@ -899,10 +1146,10 @@ fun SettingsScreen(
                         ) {
                             CategoryBadge(iconKey = cat.iconKey, colorHex = cat.colorHex, size = 34.dp)
                             Spacer(Modifier.width(12.dp))
-                            Text(cat.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                            Text(localizedCategoryName(cat.name), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                             Icon(
                                 Icons.Rounded.ChevronRight,
-                                contentDescription = "Edit",
+                                contentDescription = stringResource(R.string.cd_edit),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -935,19 +1182,19 @@ fun SettingsScreen(
                 editingCategory = null
                 creatingNewCategory = false
             },
-            title = { Text(if (existing == null) "New Category" else "Edit Category") },
+            title = { Text(stringResource(if (existing == null) R.string.cat_dialog_new else R.string.cat_dialog_edit)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (existing == null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = catType == "expense", onClick = { catType = "expense" }, label = { Text("Expense") })
-                            FilterChip(selected = catType == "income", onClick = { catType = "income" }, label = { Text("Income") })
+                            FilterChip(selected = catType == "expense", onClick = { catType = "expense" }, label = { Text(stringResource(R.string.type_expense)) })
+                            FilterChip(selected = catType == "income", onClick = { catType = "income" }, label = { Text(stringResource(R.string.type_income)) })
                         }
                     }
                     OutlinedTextField(
                         value = catName,
                         onValueChange = { catName = it },
-                        label = { Text("Category name") },
+                        label = { Text(stringResource(R.string.cat_label_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1008,7 +1255,7 @@ fun SettingsScreen(
                         editingCategory = null
                         creatingNewCategory = false
                     }
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1016,12 +1263,12 @@ fun SettingsScreen(
                         TextButton(onClick = {
                             onDeleteCategory(existing)
                             editingCategory = null
-                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
                     }
                     TextButton(onClick = {
                         editingCategory = null
                         creatingNewCategory = false
-                    }) { Text("Cancel") }
+                    }) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
         )
@@ -1030,15 +1277,15 @@ fun SettingsScreen(
     if (showClearAlertsConfirm) {
         AlertDialog(
             onDismissRequest = { showClearAlertsConfirm = false },
-            title = { Text("Clear all alerts?") },
-            text = { Text("Dismiss all ${state.pendingNotifications.size} pending bank alerts without logging them?") },
+            title = { Text(stringResource(R.string.inbox_clear_confirm_title)) },
+            text = { Text(stringResource(R.string.inbox_clear_confirm_body, state.pendingNotifications.size)) },
             confirmButton = {
                 Button(onClick = {
                     showClearAlertsConfirm = false
                     onDismissAllNotifs()
-                }) { Text("Clear all") }
+                }) { Text(stringResource(R.string.inbox_clear_all)) }
             },
-            dismissButton = { TextButton(onClick = { showClearAlertsConfirm = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showClearAlertsConfirm = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 
@@ -1046,12 +1293,12 @@ fun SettingsScreen(
         var pin by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showPinDialog = false },
-            title = { Text("4-Digit App PIN") },
+            title = { Text(stringResource(R.string.settings_pin_dialog_title)) },
             text = {
                 OutlinedTextField(
                     value = pin,
                     onValueChange = { if (it.length <= 4) pin = it.filter(Char::isDigit) },
-                    label = { Text("4 digits (leave blank to disable)") },
+                    label = { Text(stringResource(R.string.settings_pin_dialog_label)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true
@@ -1064,9 +1311,9 @@ fun SettingsScreen(
                         if (pin.isEmpty()) onSetBiometric(false)
                         showPinDialog = false
                     }
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.action_save)) }
             },
-            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 }

@@ -81,24 +81,28 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.velo.spend.R
 import com.velo.spend.data.model.CategoryEntity
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CalculatorNumpad
 import com.velo.spend.ui.components.CategoryBadge
 import com.velo.spend.ui.components.VeloMoneyOutlinedField
 import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloSegmentedControl
-import com.velo.spend.ui.components.currencySymbol
-import com.velo.spend.ui.components.evalSimpleMath
-import com.velo.spend.ui.components.formatCompactVnd
+import com.velo.spend.ui.components.evalSimpleMathToMinor
+import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.components.formatNumberOnly
+import com.velo.spend.ui.components.formatRawIntegerWithCommas
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
 import java.time.Instant
@@ -136,9 +140,6 @@ fun AddTransactionSheet(
     var type by remember(editing, initialType, prefillAlert) {
         mutableStateOf(editing?.type ?: prefillAlert?.detectedType ?: initialType)
     }
-    var expr by remember(editing, prefillAlert) {
-        mutableStateOf(editing?.amount?.toString() ?: prefillAlert?.detectedAmount?.toString() ?: "")
-    }
     var selectedCategory by remember(editing, initialType, prefillAlert, prefillCategory) {
         mutableStateOf(
             editing?.categoryName ?: prefillCategory ?: prefillAlert?.suggestedCategory ?: when (initialType) {
@@ -163,6 +164,19 @@ fun AddTransactionSheet(
     }
     var walletId by remember(editing, prefillWalletId) {
         mutableStateOf(editing?.walletId ?: prefillWalletId ?: smartDefaultWalletId)
+    }
+    val initialWalletCurrency = remember(editing, prefillWalletId, state.walletsById, state.settings.defaultCurrency) {
+        editing?.currency
+            ?: state.walletsById[prefillWalletId ?: smartDefaultWalletId]?.currency
+            ?: state.settings.defaultCurrency
+    }
+    var expr by remember(editing, prefillAlert) {
+        val initialExpr = when {
+            editing != null -> CurrencyRegistry.formatMinorForInput(editing.amount, editing.currency)
+            prefillAlert != null -> CurrencyRegistry.formatMinorForInput(prefillAlert.detectedAmount, initialWalletCurrency)
+            else -> ""
+        }
+        mutableStateOf(initialExpr)
     }
     var toWalletId by remember(editing, walletId) {
         val candidate = editing?.toWalletId?.takeIf { it != walletId }
@@ -232,13 +246,25 @@ fun AddTransactionSheet(
         }
     }
 
-    val amountVal = evalSimpleMath(expr)
     val categoriesForType = if (type == "income") state.incomeCategoriesByFreq else state.expenseCategoriesByFreq
     val currentWallet = state.wallets.firstOrNull { it.wallet.id == walletId }?.wallet
-    val currentWalletName = currentWallet?.name ?: "Cash"
-    val currentWalletCurrency = currentWallet?.currency ?: "VND"
+    val currentWalletName = currentWallet?.name ?: stringResource(R.string.wallet_type_cash)
+    val currentWalletCurrency = currentWallet?.currency ?: state.settings.defaultCurrency
+    val currentCurrencySpec = CurrencyRegistry.get(currentWalletCurrency)
+    val allowDecimal = currentCurrencySpec.decimals > 0
+    val amountVal = evalSimpleMathToMinor(expr, decimals = currentCurrencySpec.decimals)
+    val hasMathOps = expr.any { it in listOf('+', '-', '×', '÷') }
+    val heroNumberText = remember(expr, amountVal, allowDecimal, hasMathOps, currentWalletCurrency) {
+        when {
+            expr.isEmpty() -> formatNumberOnly(0L, currency = currentWalletCurrency)
+            allowDecimal && !hasMathOps && expr.contains('.') -> formatRawIntegerWithCommas(expr)
+            else -> formatNumberOnly(amountVal, currency = currentWalletCurrency)
+        }
+    }
     val transferValid = type != "transfer" || (state.wallets.size > 1 && toWalletId != walletId)
-    val feeVal = if (type == "transfer" && editing == null) (transferFeeText.toLongOrNull() ?: 0L) else 0L
+    val feeVal = if (type == "transfer" && editing == null) {
+        CurrencyRegistry.parseInputToMinor(transferFeeText, currentWalletCurrency) ?: 0L
+    } else 0L
 
     val outerScrollState = rememberScrollState()
     val blockSheetDragConnection = remember {
@@ -293,17 +319,17 @@ fun AddTransactionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (editing == null) "Quick Entry" else "Edit Entry",
+                    text = stringResource(if (editing == null) R.string.entry_title_new else R.string.entry_title_edit),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (editing != null) {
                     Row {
                         IconButton(onClick = { onDuplicate(editing) }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate to today", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.cd_duplicate_today), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
                         }
                         IconButton(onClick = { showDeleteConfirm = true }) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(21.dp))
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.cd_delete), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(21.dp))
                         }
                     }
                 }
@@ -311,7 +337,11 @@ fun AddTransactionSheet(
 
             // Gliding Segmented Control
             VeloSegmentedControl(
-                options = listOf("expense" to "Expense", "income" to "Income", "transfer" to "Transfer"),
+                options = listOf(
+                    "expense" to stringResource(R.string.type_expense),
+                    "income" to stringResource(R.string.type_income),
+                    "transfer" to stringResource(R.string.type_transfer)
+                ),
                 selectedKey = type,
                 onSelect = { key ->
                     type = key
@@ -333,7 +363,7 @@ fun AddTransactionSheet(
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (expr.any { it in listOf('+', '-', '×', '÷') }) {
+                if (hasMathOps) {
                     Text(
                         text = expr,
                         style = MaterialTheme.typography.bodyMedium,
@@ -346,21 +376,32 @@ fun AddTransactionSheet(
                         "transfer" -> theme.transferColor
                         else -> MaterialTheme.colorScheme.onSurface
                     }
+                    if (!currentCurrencySpec.symbolAfter) {
+                        Text(
+                            text = currentCurrencySpec.symbol,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (amountVal == 0L) 0.35f else 0.72f),
+                            modifier = Modifier.padding(bottom = 7.dp, end = 4.dp)
+                        )
+                    }
                     Text(
-                        text = formatNumberOnly(amountVal),
+                        text = heroNumberText,
                         fontSize = 44.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-1.0).sp,
                         color = if (amountVal == 0L) baseAmtColor.copy(alpha = 0.38f) else baseAmtColor
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = currencySymbol(currentWalletCurrency),
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (amountVal == 0L) 0.35f else 0.72f),
-                        modifier = Modifier.padding(bottom = 7.dp)
-                    )
+                    if (currentCurrencySpec.symbolAfter) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = currentCurrencySpec.symbol,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (amountVal == 0L) 0.35f else 0.72f),
+                            modifier = Modifier.padding(bottom = 7.dp)
+                        )
+                    }
                 }
             }
 
@@ -399,7 +440,7 @@ fun AddTransactionSheet(
                                     CategoryBadge(iconKey = cat.iconKey, colorHex = cat.colorHex, size = 24.dp)
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = cat.name,
+                                        text = localizedCategoryName(cat.name),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
@@ -434,7 +475,7 @@ fun AddTransactionSheet(
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("All", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.action_all), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                             Icon(
                                 if (showAllCategories) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                                 contentDescription = null,
@@ -462,7 +503,7 @@ fun AddTransactionSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "ALL CATEGORIES",
+                                text = stringResource(R.string.entry_all_categories),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -484,7 +525,7 @@ fun AddTransactionSheet(
                                     ) {
                                         Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                                         Spacer(Modifier.width(3.dp))
-                                        Text("New", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                        Text(stringResource(R.string.action_new), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                                 Surface(
@@ -495,7 +536,7 @@ fun AddTransactionSheet(
                                     shape = CircleShape
                                 ) {
                                     Text(
-                                        text = "Done",
+                                        text = stringResource(R.string.action_done),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
@@ -536,7 +577,7 @@ fun AddTransactionSheet(
                                     CategoryBadge(iconKey = cat.iconKey, colorHex = cat.colorHex, size = 24.dp)
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        text = cat.name,
+                                        text = localizedCategoryName(cat.name),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -563,7 +604,7 @@ fun AddTransactionSheet(
                 Spacer(Modifier.width(8.dp))
                 Box(modifier = Modifier.weight(1f)) {
                     if (note.isEmpty()) {
-                        Text("Add note...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
+                        Text(stringResource(R.string.entry_add_note_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
                     }
                     BasicTextField(
                         value = note,
@@ -592,7 +633,7 @@ fun AddTransactionSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (dateIso == LocalDate.now().toString()) "Today" else dateIso.takeLast(5),
+                            text = if (dateIso == LocalDate.now().toString()) stringResource(R.string.date_today) else dateIso.takeLast(5),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1
@@ -610,6 +651,8 @@ fun AddTransactionSheet(
 
             // Expandable Details Drawer (Account, Date, Tags, Receipt)
             AnimatedVisibility(visible = showMoreOptions || type == "transfer") {
+                val reserveRoleLabel = stringResource(R.string.wallet_role_reserve)
+                val savingsRoleLabel = stringResource(R.string.wallet_role_savings)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -625,8 +668,8 @@ fun AddTransactionSheet(
                             items(state.wallets) { wb ->
                                 val active = walletId == wb.wallet.id
                                 val roleSuffix = when (wb.wallet.role) {
-                                    "reserve" -> " · Reserve"
-                                    "savings" -> " · Savings"
+                                    "reserve" -> " · $reserveRoleLabel"
+                                    "savings" -> " · $savingsRoleLabel"
                                     else -> ""
                                 }
                                 Surface(
@@ -647,13 +690,13 @@ fun AddTransactionSheet(
                     }
                     if (type == "transfer" && state.wallets.size > 1) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("To:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.entry_to_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 items(state.wallets.filter { it.wallet.id != walletId }) { wb ->
                                     val active = toWalletId == wb.wallet.id
                                     val roleSuffix = when (wb.wallet.role) {
-                                        "reserve" -> " · Reserve"
-                                        "savings" -> " · Savings"
+                                        "reserve" -> " · $reserveRoleLabel"
+                                        "savings" -> " · $savingsRoleLabel"
                                         else -> ""
                                     }
                                     Surface(
@@ -676,7 +719,7 @@ fun AddTransactionSheet(
                             VeloMoneyOutlinedField(
                                 value = transferFeeText,
                                 onValueChange = { transferFeeText = it },
-                                label = "Transfer / ATM fee (optional, $currentWalletCurrency)",
+                                label = stringResource(R.string.entry_transfer_fee_label, currentWalletCurrency),
                                 currency = currentWalletCurrency,
                                 maxDigits = 10,
                                 shape = RoundedCornerShape(12.dp)
@@ -684,7 +727,7 @@ fun AddTransactionSheet(
                         }
                     } else if (type == "transfer") {
                         Text(
-                            "Add a second account on Home to log transfers.",
+                            stringResource(R.string.entry_need_second_account),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -692,8 +735,8 @@ fun AddTransactionSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         listOf(
-                            LocalDate.now().toString() to "Today",
-                            LocalDate.now().minusDays(1).toString() to "Yest"
+                            LocalDate.now().toString() to stringResource(R.string.date_today),
+                            LocalDate.now().minusDays(1).toString() to stringResource(R.string.date_yest_short)
                         ).forEach { (iso, lbl) ->
                             val active = dateIso == iso
                             Surface(
@@ -715,7 +758,7 @@ fun AddTransactionSheet(
                             color = if (isCustomDate) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
                         ) {
                             Text(
-                                text = if (isCustomDate) dateIso else "Pick date…",
+                                text = if (isCustomDate) dateIso else stringResource(R.string.entry_pick_date),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isCustomDate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -735,14 +778,14 @@ fun AddTransactionSheet(
                             Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (receiptUri != null) "Photo ✓" else "Receipt", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(if (receiptUri != null) R.string.entry_photo_attached else R.string.entry_receipt), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
                     OutlinedTextField(
                         value = tags,
                         onValueChange = { tags = it },
-                        label = { Text("Tags (optional)") },
+                        label = { Text(stringResource(R.string.entry_tags_label)) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -755,6 +798,7 @@ fun AddTransactionSheet(
             if (editing == null && prefillAlert == null && type == "expense" && expr.isEmpty() && note.isEmpty() && state.quickTemplates.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(state.quickTemplates, key = { "${it.note}_${it.categoryName}" }) { tpl ->
+                        val tplCur = state.walletsById[tpl.walletId]?.currency ?: state.settings.defaultCurrency
                         Surface(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -762,7 +806,7 @@ fun AddTransactionSheet(
                                     note = tpl.note
                                     selectedCategory = tpl.categoryName
                                     categoryManuallyPicked = true
-                                    expr = tpl.amount.toString()
+                                    expr = CurrencyRegistry.formatMinorForInput(tpl.amount, tplCur)
                                     if (state.walletsById.containsKey(tpl.walletId)) {
                                         walletId = tpl.walletId
                                     }
@@ -771,7 +815,7 @@ fun AddTransactionSheet(
                             shape = CircleShape
                         ) {
                             Text(
-                                text = "${tpl.note} · ${formatCompactVnd(tpl.amount)}",
+                                text = "${tpl.note} · ${formatCompactMoney(tpl.amount, tplCur)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
@@ -781,15 +825,15 @@ fun AddTransactionSheet(
                 }
             }
 
-            // Borderless Recessed Quick VND Presets
+            // Borderless Recessed Quick Amount Presets (Currency-Aware)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val presets = listOf(35_000L to "35k", 50_000L to "50k", 100_000L to "100k", 200_000L to "200k", 500_000L to "500k", 1_000_000L to "1M")
+                val presets = currentCurrencySpec.quickPresetsMinor
                 items(presets) { (valAmt, lbl) ->
                     val active = amountVal == valAmt
                     Surface(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { expr = valAmt.toString() },
+                            .clickable { expr = CurrencyRegistry.formatMinorForInput(valAmt, currentWalletCurrency) },
                         color = if (active) MaterialTheme.colorScheme.primaryContainer else theme.recessedSurface,
                         shape = CircleShape
                     ) {
@@ -805,7 +849,11 @@ fun AddTransactionSheet(
             }
 
             // Tactile Minimalist Calculator Keypad
-            CalculatorNumpad(expression = expr, onExpressionChange = { expr = it })
+            CalculatorNumpad(
+                expression = expr,
+                onExpressionChange = { expr = it },
+                allowDecimal = allowDecimal
+            )
             }
             }
 
@@ -849,10 +897,15 @@ fun AddTransactionSheet(
                     .height(54.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
+                val formattedAmt = formatMoney(amountVal, currentWalletCurrency)
                 val ctaLabel = when {
-                    editing != null -> "Update ${formatMoney(amountVal, currentWalletCurrency)}"
-                    type == "transfer" && feeVal > 0L -> "Transfer ${formatMoney(amountVal, currentWalletCurrency)} (+${formatCompactVnd(feeVal)} fee)"
-                    else -> "Save ${formatMoney(amountVal, currentWalletCurrency)}"
+                    editing != null -> stringResource(R.string.entry_cta_update, formattedAmt)
+                    type == "transfer" && feeVal > 0L -> stringResource(
+                        R.string.entry_cta_transfer_fee,
+                        formattedAmt,
+                        formatCompactMoney(feeVal, currentWalletCurrency)
+                    )
+                    else -> stringResource(R.string.entry_cta_save, formattedAmt)
                 }
                 Text(
                     text = ctaLabel,
@@ -877,12 +930,12 @@ fun AddTransactionSheet(
         }
         AlertDialog(
             onDismissRequest = { showReceiptPreview = false },
-            title = { Text("Attached Receipt") },
+            title = { Text(stringResource(R.string.entry_receipt_dialog_title)) },
             text = {
                 if (bmp != null) {
                     Image(
                         bitmap = bmp,
-                        contentDescription = "Receipt photo",
+                        contentDescription = stringResource(R.string.cd_receipt_photo),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -891,7 +944,7 @@ fun AddTransactionSheet(
                     )
                 } else {
                     Text(
-                        "Receipt image is no longer accessible. Tap Replace to pick another photo.",
+                        stringResource(R.string.entry_receipt_unavailable),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -901,15 +954,15 @@ fun AddTransactionSheet(
                 Button(onClick = {
                     showReceiptPreview = false
                     photoPicker.launch(arrayOf("image/*"))
-                }) { Text("Replace") }
+                }) { Text(stringResource(R.string.action_replace)) }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
                         receiptUri = null
                         showReceiptPreview = false
-                    }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-                    TextButton(onClick = { showReceiptPreview = false }) { Text("Close") }
+                    }) { Text(stringResource(R.string.action_remove), color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { showReceiptPreview = false }) { Text(stringResource(R.string.action_close)) }
                 }
             }
         )
@@ -918,18 +971,24 @@ fun AddTransactionSheet(
     if (showDeleteConfirm && editing != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Transaction?") },
+            title = { Text(stringResource(R.string.entry_delete_title)) },
             text = {
-                Text("Remove ${editing.categoryName} (${formatMoney(editing.amount, editing.currency)})? This updates your account balance immediately.")
+                Text(
+                    stringResource(
+                        R.string.entry_delete_body,
+                        localizedCategoryName(editing.categoryName),
+                        formatMoney(editing.amount, editing.currency)
+                    )
+                )
             },
             confirmButton = {
                 Button(onClick = {
                     showDeleteConfirm = false
                     onDelete(editing)
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -947,10 +1006,10 @@ fun AddTransactionSheet(
                         dateIso = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toString()
                     }
                     showDatePicker = false
-                }) { Text("Select") }
+                }) { Text(stringResource(R.string.action_select)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         ) {
             DatePicker(state = pickerState)
@@ -972,13 +1031,13 @@ fun AddTransactionSheet(
         )
         AlertDialog(
             onDismissRequest = { showNewCatDialog = false },
-            title = { Text("New Category") },
+            title = { Text(stringResource(R.string.cat_dialog_new)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(
                         value = catName,
                         onValueChange = { catName = it },
-                        label = { Text("Category name") },
+                        label = { Text(stringResource(R.string.cat_label_name)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1037,9 +1096,9 @@ fun AddTransactionSheet(
                         showNewCatDialog = false
                         showAllCategories = false
                     }
-                }) { Text("Create") }
+                }) { Text(stringResource(R.string.action_create)) }
             },
-            dismissButton = { TextButton(onClick = { showNewCatDialog = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showNewCatDialog = false }) { Text(stringResource(R.string.action_cancel)) } }
         )
     }
 }

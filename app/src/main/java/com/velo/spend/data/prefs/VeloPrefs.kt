@@ -19,6 +19,7 @@ data class AppSettings(
     val hideBalances: Boolean = false,
     val showSpendableHero: Boolean = false,
     val defaultCurrency: String = "VND",
+    val languageTag: String = "",
     val pinCode: String = "",
     val biometricEnabled: Boolean = false,
     val autoApproveNotifications: Boolean = false,
@@ -29,7 +30,8 @@ data class AppSettings(
     val lastBackupMillis: Long = 0L,
     val lastReminderDateIso: String = "",
     val lastWalletId: Long = 0L,
-    val seeded: Boolean = false
+    val seeded: Boolean = false,
+    val onboardingCompleted: Boolean = false
 )
 
 class VeloPrefs(private val context: Context) {
@@ -39,6 +41,7 @@ class VeloPrefs(private val context: Context) {
         val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
         val SHOW_SPENDABLE_HERO = booleanPreferencesKey("show_spendable_hero")
         val CURRENCY = stringPreferencesKey("default_currency")
+        val LANGUAGE_TAG = stringPreferencesKey("language_tag")
         val PIN_CODE = stringPreferencesKey("pin_code")
         val BIOMETRIC = booleanPreferencesKey("biometric_enabled")
         val AUTO_APPROVE_NOTIF = booleanPreferencesKey("auto_approve_notif")
@@ -50,6 +53,7 @@ class VeloPrefs(private val context: Context) {
         val LAST_REMINDER_DATE = stringPreferencesKey("last_reminder_date")
         val LAST_WALLET_ID = longPreferencesKey("last_wallet_id")
         val SEEDED = booleanPreferencesKey("seeded_v1")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed_v1")
     }
 
     val settingsFlow: Flow<AppSettings> = context.veloDataStore.data.map { p ->
@@ -59,6 +63,7 @@ class VeloPrefs(private val context: Context) {
             hideBalances = p[Keys.HIDE_BALANCES] ?: false,
             showSpendableHero = p[Keys.SHOW_SPENDABLE_HERO] ?: false,
             defaultCurrency = p[Keys.CURRENCY] ?: "VND",
+            languageTag = p[Keys.LANGUAGE_TAG] ?: "",
             pinCode = p[Keys.PIN_CODE] ?: "",
             biometricEnabled = p[Keys.BIOMETRIC] ?: false,
             autoApproveNotifications = p[Keys.AUTO_APPROVE_NOTIF] ?: false,
@@ -69,7 +74,8 @@ class VeloPrefs(private val context: Context) {
             lastBackupMillis = p[Keys.LAST_BACKUP_MILLIS] ?: 0L,
             lastReminderDateIso = p[Keys.LAST_REMINDER_DATE] ?: "",
             lastWalletId = p[Keys.LAST_WALLET_ID] ?: 0L,
-            seeded = p[Keys.SEEDED] ?: false
+            seeded = p[Keys.SEEDED] ?: false,
+            onboardingCompleted = p[Keys.ONBOARDING_COMPLETED] ?: (p[Keys.SEEDED] ?: false)
         )
     }
 
@@ -89,6 +95,14 @@ class VeloPrefs(private val context: Context) {
 
     suspend fun setShowSpendableHero(showSpendable: Boolean) {
         context.veloDataStore.edit { it[Keys.SHOW_SPENDABLE_HERO] = showSpendable }
+    }
+
+    suspend fun setDefaultCurrency(currency: String) {
+        context.veloDataStore.edit { it[Keys.CURRENCY] = currency.uppercase() }
+    }
+
+    suspend fun setLanguageTag(tag: String) {
+        context.veloDataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
     }
 
     suspend fun setPaydayCycle(enabled: Boolean, day: Int, shiftBusinessDay: Boolean) {
@@ -129,5 +143,22 @@ class VeloPrefs(private val context: Context) {
 
     suspend fun markSeeded() {
         context.veloDataStore.edit { it[Keys.SEEDED] = true }
+    }
+
+    suspend fun completeOnboarding(
+        currency: String,
+        languageTag: String,
+        themeKey: String,
+        paydayEnabled: Boolean,
+        paydayDay: Int
+    ) {
+        context.veloDataStore.edit {
+            it[Keys.CURRENCY] = currency.uppercase()
+            it[Keys.LANGUAGE_TAG] = languageTag
+            it[Keys.THEME] = themeKey
+            it[Keys.PAYDAY_CYCLE_ENABLED] = paydayEnabled
+            it[Keys.PAYDAY_DAY] = paydayDay.coerceIn(1, 28)
+            it[Keys.ONBOARDING_COMPLETED] = true
+        }
     }
 }

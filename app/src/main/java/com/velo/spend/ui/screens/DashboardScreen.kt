@@ -75,13 +75,21 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.velo.spend.R
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
+import com.velo.spend.data.util.CategoryLocalization
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
+import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CategoryBadge
 import com.velo.spend.ui.components.SectionHeader
 import com.velo.spend.ui.components.VeloBrandMark
@@ -91,7 +99,7 @@ import com.velo.spend.ui.components.VeloMoneyOutlinedField
 import com.velo.spend.ui.components.VeloMoneyText
 import com.velo.spend.ui.components.VeloProgressBar
 import com.velo.spend.ui.components.VeloVerticalHairline
-import com.velo.spend.ui.components.formatCompactVnd
+import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.components.formatNumberOnly
 import com.velo.spend.ui.theme.LocalVeloTheme
@@ -126,6 +134,10 @@ fun DashboardScreen(
     onDeleteWallet: (WalletEntity) -> Unit
 ) {
     val theme = LocalVeloTheme.current
+    val ctx = LocalContext.current
+    val locale = LocaleHelper.activeLocale(ctx)
+    val baseCurrency = state.settings.defaultCurrency
+    val baseSpec = CurrencyRegistry.get(baseCurrency)
     val hide = state.settings.hideBalances
     var showAddWalletDialog by remember { mutableStateOf(false) }
     var editingWallet by remember { mutableStateOf<WalletWithBalance?>(null) }
@@ -189,7 +201,7 @@ fun DashboardScreen(
                             IconButton(onClick = onOpenInbox) {
                                 Icon(
                                     imageVector = if (state.pendingNotifications.isNotEmpty()) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
-                                    contentDescription = "Bank Inbox",
+                                    contentDescription = stringResource(R.string.cd_bank_inbox),
                                     tint = if (state.pendingNotifications.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -208,7 +220,7 @@ fun DashboardScreen(
                         IconButton(onClick = onToggleHide) {
                             Icon(
                                 imageVector = if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = "Toggle balance privacy",
+                                contentDescription = stringResource(R.string.cd_toggle_privacy),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -216,7 +228,7 @@ fun DashboardScreen(
                         IconButton(onClick = onOpenSettings) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Preferences",
+                                contentDescription = stringResource(R.string.cd_preferences),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -230,12 +242,17 @@ fun DashboardScreen(
             item(key = "hero") {
                 val hasMultiRole = state.reserveTotalVnd > 0L || state.savingsTotalVnd > 0L
                 val heroAmount = if (showSpendableHero && hasMultiRole) state.spendableTotalVnd else state.totalNetWorthVnd
-                val cycleLabel = state.currentCycleTitle.ifBlank { formatMonthTitle(state.currentMonthIso) }.uppercase()
-                val heroCaption = if (showSpendableHero && hasMultiRole) {
-                    "SPENDABLE NOW · $cycleLabel"
-                } else {
-                    "TOTAL BALANCE · $cycleLabel"
-                }
+                val cycleLabel = PaydayCycle.formatCycleTitle(
+                    state.currentMonthIso,
+                    state.settings.paydayCycleEnabled,
+                    state.settings.paydayDay,
+                    state.settings.paydayShiftBusinessDay,
+                    locale
+                ).uppercase(locale)
+                val heroCaption = stringResource(
+                    if (showSpendableHero && hasMultiRole) R.string.hero_spendable_now else R.string.hero_total_balance,
+                    cycleLabel
+                )
                 val spendColor = theme.incomeColor
                 val reserveColor = Color(0xFF818CF8)
                 val savingsColor = Color(0xFF94A3B8)
@@ -263,7 +280,7 @@ fun DashboardScreen(
                                 shape = CircleShape
                             ) {
                                 Text(
-                                    text = if (showSpendableHero) "Show total" else "Spendable",
+                                    text = stringResource(if (showSpendableHero) R.string.hero_show_total else R.string.hero_spendable),
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -279,15 +296,36 @@ fun DashboardScreen(
                             .clickable(enabled = hasMultiRole) { onToggleSpendableHero() },
                         verticalAlignment = Alignment.Bottom
                     ) {
+                        val isNegHero = heroAmount < 0L && !hide
+                        if (isNegHero && !baseSpec.symbolAfter) {
+                            Text(
+                                text = "-",
+                                style = MaterialTheme.typography.displayLarge,
+                                color = MaterialTheme.colorScheme.onBackground
+                            )
+                        }
+                        if (!hide && !baseSpec.symbolAfter) {
+                            Text(
+                                text = baseSpec.symbol,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                modifier = Modifier.padding(bottom = 6.dp, end = 4.dp)
+                            )
+                        }
                         Text(
-                            text = formatNumberOnly(heroAmount, hide = hide),
+                            text = if (isNegHero && !baseSpec.symbolAfter) {
+                                formatNumberOnly(kotlin.math.abs(heroAmount), hide = false, currency = baseCurrency)
+                            } else {
+                                formatNumberOnly(heroAmount, hide = hide, currency = baseCurrency)
+                            },
                             style = MaterialTheme.typography.displayLarge,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        if (!hide) {
+                        if (!hide && baseSpec.symbolAfter) {
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "₫",
+                                text = baseSpec.symbol,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Normal,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
@@ -345,20 +383,29 @@ fun DashboardScreen(
                         ) {
                             LiquidityDotItem(
                                 color = spendColor,
-                                label = if (hide) "•••• spendable" else "${formatCompactVnd(state.spendableTotalVnd)} spendable",
+                                label = stringResource(
+                                    R.string.liquidity_spendable,
+                                    if (hide) "••••" else formatCompactMoney(state.spendableTotalVnd, baseCurrency)
+                                ),
                                 emphasized = showSpendableHero
                             )
                             if (state.reserveTotalVnd != 0L) {
                                 LiquidityDotItem(
                                     color = reserveColor,
-                                    label = if (hide) "•••• reserve" else "${formatCompactVnd(state.reserveTotalVnd)} reserve",
+                                    label = stringResource(
+                                        R.string.liquidity_reserve,
+                                        if (hide) "••••" else formatCompactMoney(state.reserveTotalVnd, baseCurrency)
+                                    ),
                                     emphasized = false
                                 )
                             }
                             if (state.savingsTotalVnd != 0L) {
                                 LiquidityDotItem(
                                     color = savingsColor,
-                                    label = if (hide) "•••• savings" else "${formatCompactVnd(state.savingsTotalVnd)} savings",
+                                    label = stringResource(
+                                        R.string.liquidity_savings,
+                                        if (hide) "••••" else formatCompactMoney(state.savingsTotalVnd, baseCurrency)
+                                    ),
                                     emphasized = false
                                 )
                             }
@@ -386,10 +433,10 @@ fun DashboardScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = if (hide) "•••• this cycle" else {
-                                        val unit = if (state.settings.paydayCycleEnabled) "this cycle" else "this month"
-                                        "${formatCompactVnd(state.monthNet)} $unit"
-                                    },
+                                    text = stringResource(
+                                        if (state.settings.paydayCycleEnabled) R.string.pill_this_cycle else R.string.pill_this_month,
+                                        if (hide) "••••" else formatCompactMoney(state.monthNet, baseCurrency)
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
                                 )
@@ -399,9 +446,17 @@ fun DashboardScreen(
                             val cashPerDay = (state.freeToSpendVnd / state.daysLeftInMonth.coerceAtLeast(1)).coerceAtLeast(0L)
                             val showCashFallback = daily <= 0L && cashPerDay > 0L
                             val pillText = when {
-                                hide -> "Safe ••••/day"
-                                showCashFallback -> "Cash ${formatCompactVnd(cashPerDay)}/day · ${state.daysLeftInMonth}d"
-                                else -> "Safe ${formatCompactVnd(daily)}/day · ${state.daysLeftInMonth}d"
+                                hide -> stringResource(R.string.pill_safe_daily_hidden)
+                                showCashFallback -> stringResource(
+                                    R.string.pill_cash_daily,
+                                    formatCompactMoney(cashPerDay, baseCurrency),
+                                    state.daysLeftInMonth
+                                )
+                                else -> stringResource(
+                                    R.string.pill_safe_daily,
+                                    formatCompactMoney(daily, baseCurrency),
+                                    state.daysLeftInMonth
+                                )
                             }
                             Surface(
                                 color = theme.elevatedSurface.copy(alpha = if (theme.isDark) 0.9f else 1f),
@@ -425,9 +480,13 @@ fun DashboardScreen(
                             ) {
                                 Text(
                                     text = if (hide) {
-                                        "${state.upcomingBillsInCycle.size} bill(s) due"
+                                        stringResource(R.string.pill_bills_due_hidden, state.upcomingBillsInCycle.size)
                                     } else {
-                                        "Bills ${formatCompactVnd(state.upcomingBillsTotalVnd)} · Free ${formatCompactVnd(state.freeToSpendVnd)}"
+                                        stringResource(
+                                            R.string.pill_bills_free,
+                                            formatCompactMoney(state.upcomingBillsTotalVnd, baseCurrency),
+                                            formatCompactMoney(state.freeToSpendVnd, baseCurrency)
+                                        )
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -444,7 +503,7 @@ fun DashboardScreen(
                                 shape = CircleShape
                             ) {
                                 Text(
-                                    text = "${mat.wallet.name}: ${formatMaturityCountdown(mat.wallet.maturityDateIso)}",
+                                    text = "${mat.wallet.name}: ${formatMaturityCountdown(mat.wallet.maturityDateIso, ctx, locale)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
@@ -464,28 +523,28 @@ fun DashboardScreen(
                 ) {
                     QuickActionOrb(
                         icon = Icons.Rounded.ArrowUpward,
-                        label = "Spend",
+                        label = stringResource(R.string.quick_spend),
                         tint = theme.expenseColor,
                         onClick = { onQuickAdd("expense") },
                         modifier = Modifier.weight(1f)
                     )
                     QuickActionOrb(
                         icon = Icons.Rounded.ArrowDownward,
-                        label = "Income",
+                        label = stringResource(R.string.quick_income),
                         tint = theme.incomeColor,
                         onClick = { onQuickAdd("income") },
                         modifier = Modifier.weight(1f)
                     )
                     QuickActionOrb(
                         icon = Icons.Rounded.SwapHoriz,
-                        label = "Transfer",
+                        label = stringResource(R.string.quick_transfer),
                         tint = theme.transferColor,
                         onClick = { onQuickAdd("transfer") },
                         modifier = Modifier.weight(1f)
                     )
                     QuickActionOrb(
                         icon = Icons.Rounded.PieChartOutline,
-                        label = "Budgets",
+                        label = stringResource(R.string.quick_budgets),
                         tint = MaterialTheme.colorScheme.primary,
                         iconSize = 19.dp,
                         onClick = onOpenPlanning,
@@ -504,30 +563,30 @@ fun DashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("INFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.metric_inflow), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = if (hide) "••••" else formatCompactVnd(state.monthIncome),
+                                    text = if (hide) "••••" else formatCompactMoney(state.monthIncome, baseCurrency),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = theme.incomeColor
                                 )
                             }
                             VeloVerticalHairline(height = 26.dp)
                             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("OUTFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.metric_outflow), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = if (hide) "••••" else formatCompactVnd(state.monthExpense),
+                                    text = if (hide) "••••" else formatCompactMoney(state.monthExpense, baseCurrency),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = theme.expenseColor
                                 )
                             }
                             VeloVerticalHairline(height = 26.dp)
                             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("3M AVG", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.metric_3m_avg), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = if (hide) "••••" else formatCompactVnd(state.prev3AvgExpense),
+                                    text = if (hide) "••••" else formatCompactMoney(state.prev3AvgExpense, baseCurrency),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
@@ -549,28 +608,42 @@ fun DashboardScreen(
                                 isFast -> amberColor
                                 else -> theme.incomeColor
                             }
-                            val statusWord = when {
-                                isOver -> "Over"
-                                isFast -> "Fast"
-                                else -> "On pace"
+                            val statusWord = stringResource(
+                                when {
+                                    isOver -> R.string.pace_status_over
+                                    isFast -> R.string.pace_status_fast
+                                    else -> R.string.pace_status_on_pace
+                                }
+                            )
+                            val targetLabel = if (state.paceUsingBudget) {
+                                formatCompactMoney(targetForPace, baseCurrency)
+                            } else {
+                                stringResource(R.string.pace_3m_avg_short)
                             }
-                            val targetLabel = if (state.paceUsingBudget) formatCompactVnd(targetForPace) else "3M avg"
                             val excludedSummary = when {
                                 state.excludedBudgetCategories.isEmpty() -> null
                                 state.excludedBudgetCategories.size == 1 -> {
-                                    val catName = state.excludedBudgetCategories.first()
-                                    if (state.monthExcludedExpense > 0L) {
-                                        if (hide) "excl. $catName" else "excl. $catName (${formatCompactVnd(state.monthExcludedExpense)})"
+                                    val catName = localizedCategoryName(state.excludedBudgetCategories.first())
+                                    if (state.monthExcludedExpense > 0L && !hide) {
+                                        stringResource(
+                                            R.string.pace_excl_one_amt,
+                                            catName,
+                                            formatCompactMoney(state.monthExcludedExpense, baseCurrency)
+                                        )
                                     } else {
-                                        "excl. $catName"
+                                        stringResource(R.string.pace_excl_one, catName)
                                     }
                                 }
                                 else -> {
                                     val n = state.excludedBudgetCategories.size
-                                    if (state.monthExcludedExpense > 0L) {
-                                        if (hide) "excl. $n fixed" else "excl. $n fixed (${formatCompactVnd(state.monthExcludedExpense)})"
+                                    if (state.monthExcludedExpense > 0L && !hide) {
+                                        stringResource(
+                                            R.string.pace_excl_many_amt,
+                                            n,
+                                            formatCompactMoney(state.monthExcludedExpense, baseCurrency)
+                                        )
                                     } else {
-                                        "excl. $n fixed"
+                                        stringResource(R.string.pace_excl_many, n)
                                     }
                                 }
                             }
@@ -587,13 +660,17 @@ fun DashboardScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (state.paceUsingBudget) "SPENDING PACE" else "MONTHLY PACE",
+                                        text = stringResource(if (state.paceUsingBudget) R.string.pace_spending else R.string.pace_monthly),
                                         fontSize = 9.5.sp,
                                         letterSpacing = 0.8.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
                                     )
                                     Text(
-                                        text = if (hide) "••% · $statusWord" else "$pacePct% of $targetLabel · $statusWord",
+                                        text = if (hide) {
+                                            stringResource(R.string.pace_pct_hidden, statusWord)
+                                        } else {
+                                            stringResource(R.string.pace_pct_of_target, pacePct, targetLabel, statusWord)
+                                        },
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = paceColor
@@ -614,8 +691,12 @@ fun DashboardScreen(
                                 ) {
                                     Text(
                                         text = excludedSummary ?: (
-                                            if (hide) "Tap to edit budget"
-                                            else "${formatCompactVnd(spentForPace)} of ${formatCompactVnd(targetForPace)}"
+                                            if (hide) stringResource(R.string.pace_tap_edit_budget)
+                                            else stringResource(
+                                                R.string.pace_of_target,
+                                                formatCompactMoney(spentForPace, baseCurrency),
+                                                formatCompactMoney(targetForPace, baseCurrency)
+                                            )
                                             ),
                                         fontSize = 10.sp,
                                         maxLines = 1,
@@ -624,7 +705,7 @@ fun DashboardScreen(
                                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                                     )
                                     Text(
-                                        text = "Day ${state.cycleDayIndex}/${state.cycleTotalDays}",
+                                        text = stringResource(R.string.pace_day_progress, state.cycleDayIndex, state.cycleTotalDays),
                                         fontSize = 10.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                                     )
@@ -660,12 +741,12 @@ fun DashboardScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "${state.pendingNotifications.size} bank alert(s) waiting",
+                                    text = stringResource(R.string.banner_alerts_waiting, state.pendingNotifications.size),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = "Tap to pick account, category & approve",
+                                    text = stringResource(R.string.banner_alerts_sub),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
                                 )
@@ -680,8 +761,8 @@ fun DashboardScreen(
             item(key = "accounts") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Accounts",
-                        actionLabel = "+ Add",
+                        title = stringResource(R.string.section_accounts),
+                        actionLabel = stringResource(R.string.action_plus_add),
                         onAction = { showAddWalletDialog = true }
                     )
                     LazyRow(
@@ -691,12 +772,17 @@ fun DashboardScreen(
                         items(state.wallets, key = { it.wallet.id }) { wb ->
                             val cardShape = RoundedCornerShape(20.dp)
                             val tint = Color(wb.wallet.colorHex)
+                            val localizedType = localizedWalletType(wb.wallet.type).uppercase(locale)
                             val roleTag = when (wb.wallet.role.lowercase()) {
-                                "reserve" -> "RESERVE · ${wb.wallet.type.uppercase()}"
-                                "savings" -> if (wb.wallet.maturityDateIso.isNotBlank()) "TERM SAVINGS" else "SAVINGS · ${wb.wallet.type.uppercase()}"
-                                else -> "SPENDING · ${wb.wallet.type.uppercase()}"
+                                "reserve" -> "${stringResource(R.string.wallet_role_reserve).uppercase(locale)} · $localizedType"
+                                "savings" -> if (wb.wallet.maturityDateIso.isNotBlank()) {
+                                    stringResource(R.string.wallet_role_term_savings)
+                                } else {
+                                    "${stringResource(R.string.wallet_role_savings).uppercase(locale)} · $localizedType"
+                                }
+                                else -> "${stringResource(R.string.wallet_role_spending).uppercase(locale)} · $localizedType"
                             }
-                            val metaCaption = buildWalletCardMeta(wb.wallet)
+                            val metaCaption = buildWalletCardMeta(wb.wallet, ctx, locale)
                             Surface(
                                 modifier = Modifier
                                     .width(218.dp)
@@ -815,13 +901,13 @@ fun DashboardScreen(
                                     }
                                     Column {
                                         Text(
-                                            text = "Add Account",
+                                            text = stringResource(R.string.wallet_add_card),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                            text = "Cash · Bank · Term",
+                                            text = stringResource(R.string.wallet_add_card_sub),
                                             fontSize = 10.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                                             maxLines = 1,
@@ -841,8 +927,8 @@ fun DashboardScreen(
                 item(key = "top_spending") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader(
-                            title = "Top Spending",
-                            actionLabel = "Analytics",
+                            title = stringResource(R.string.section_top_spending),
+                            actionLabel = stringResource(R.string.action_analytics),
                             onAction = onOpenAnalytics
                         )
                         VeloCard {
@@ -868,7 +954,7 @@ fun DashboardScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                text = stat.categoryName,
+                                                text = localizedCategoryName(stat.categoryName),
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
@@ -884,7 +970,7 @@ fun DashboardScreen(
                                             Spacer(Modifier.width(10.dp))
                                             VeloMoneyText(
                                                 amount = stat.amount,
-                                                currency = "VND",
+                                                currency = baseCurrency,
                                                 hide = hide,
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 color = MaterialTheme.colorScheme.onSurface
@@ -912,14 +998,14 @@ fun DashboardScreen(
             item(key = "recent_activity") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
-                        title = "Recent Activity",
-                        actionLabel = "View all",
+                        title = stringResource(R.string.section_recent_activity),
+                        actionLabel = stringResource(R.string.action_view_all),
                         onAction = onOpenTransactions
                     )
                     VeloCard {
                         if (state.recentTransactions.isEmpty()) {
                             Text(
-                                text = "No transactions yet. Tap + below to log your first entry.",
+                                text = stringResource(R.string.empty_recent_tx),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(20.dp)
@@ -956,6 +1042,7 @@ fun DashboardScreen(
     if (showAddWalletDialog || editingWallet != null) {
         WalletEditorDialog(
             editing = editingWallet,
+            baseCurrency = baseCurrency,
             canDelete = state.wallets.size > 1,
             onDismiss = {
                 showAddWalletDialog = false
@@ -1072,7 +1159,7 @@ fun TransactionListItem(
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = tx.categoryName,
+                text = localizedCategoryName(tx.categoryName),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -1131,12 +1218,15 @@ fun TransactionListItem(
 @Composable
 fun WalletEditorDialog(
     editing: WalletWithBalance?,
+    baseCurrency: String = "VND",
     canDelete: Boolean,
     onDismiss: () -> Unit,
     onSave: (WalletEntity, Boolean, Long, Long) -> Unit,
     onDelete: (WalletEntity) -> Unit
 ) {
     val theme = LocalVeloTheme.current
+    val ctx = LocalContext.current
+    val locale = LocaleHelper.activeLocale(ctx)
     val existing = editing?.wallet
     var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
     var role by remember(existing) { mutableStateOf(existing?.role ?: "spending") }
@@ -1144,8 +1234,20 @@ fun WalletEditorDialog(
         val raw = existing?.type ?: "Bank"
         mutableStateOf(if (raw.equals("Savings", ignoreCase = true)) "Bank" else raw)
     }
-    var currency by remember(existing) { mutableStateOf(existing?.currency ?: "VND") }
-    var balanceText by remember(editing) { mutableStateOf((editing?.balance ?: 0L).toString()) }
+    var currency by remember(existing, baseCurrency) { mutableStateOf(existing?.currency ?: baseCurrency) }
+    var fxRateText by remember(existing, baseCurrency) {
+        val initCur = existing?.currency ?: baseCurrency
+        val initRate = if (existing != null) {
+            CurrencyRegistry.rateInBase(initCur, existing.exchangeRateToVnd, baseCurrency)
+        } else {
+            CurrencyRegistry.defaultRateBetween(initCur, baseCurrency)
+        }
+        mutableStateOf(CurrencyRegistry.formatRateForInput(initRate))
+    }
+    var balanceText by remember(editing) {
+        val cur = existing?.currency ?: baseCurrency
+        mutableStateOf(CurrencyRegistry.formatMinorForInput(editing?.balance ?: 0L, cur))
+    }
     var maturityDateIso by remember(existing) { mutableStateOf(existing?.maturityDateIso ?: "") }
     var interestText by remember(existing) {
         mutableStateOf(
@@ -1161,18 +1263,26 @@ fun WalletEditorDialog(
     var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember(existing) { mutableStateOf(false) }
 
-    val roles = listOf("spending" to "Spending", "reserve" to "Reserve", "savings" to "Savings")
+    val roles = listOf(
+        "spending" to stringResource(R.string.wallet_role_spending),
+        "reserve" to stringResource(R.string.wallet_role_reserve),
+        "savings" to stringResource(R.string.wallet_role_savings)
+    )
     val types = listOf("Bank", "Cash", "E-Wallet", "Card")
-    val currencies = listOf("VND", "USD", "EUR", "JPY")
-    val parsedBal = balanceText.toLongOrNull()
+    val currencies = CurrencyRegistry.codes
+    val parsedBal = CurrencyRegistry.parseInputToMinor(balanceText, currency)
     val parsedInterest = interestText.trim().replace(",", ".").toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
+    val parsedFxRate = fxRateText.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() }
+    val showFxRateField = !currency.equals(baseCurrency, ignoreCase = true)
     val balanceChanged = editing != null && parsedBal != null && parsedBal != editing.balance
 
-    val roleHint = when (role) {
-        "reserve" -> "Backup or emergency money — counted in Net Worth, kept out of Spendable."
-        "savings" -> "Term deposit or locked savings — tracks maturity countdown & APY."
-        else -> "Active liquid money for daily spending — default choice in Quick Entry."
-    }
+    val roleHint = stringResource(
+        when (role) {
+            "reserve" -> R.string.wallet_hint_reserve
+            "savings" -> R.string.wallet_hint_savings
+            else -> R.string.wallet_hint_spending
+        }
+    )
 
     val chipColors = FilterChipDefaults.filterChipColors(
         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -1181,7 +1291,7 @@ fun WalletEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New Account" else "Edit Account") },
+        title = { Text(stringResource(if (existing == null) R.string.wallet_dialog_new else R.string.wallet_dialog_edit)) },
         text = {
             Column(
                 modifier = Modifier
@@ -1193,8 +1303,8 @@ fun WalletEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Account name") },
-                    placeholder = { Text("e.g. Main Bank, Backup Reserve") },
+                    label = { Text(stringResource(R.string.wallet_label_name)) },
+                    placeholder = { Text(stringResource(R.string.wallet_placeholder_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1202,7 +1312,7 @@ fun WalletEditorDialog(
                 // Purpose / Role selector
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "ACCOUNT PURPOSE",
+                        text = stringResource(R.string.wallet_section_purpose),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1227,13 +1337,18 @@ fun WalletEditorDialog(
                 // Account medium / type selector
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = "ACCOUNT TYPE",
+                        text = stringResource(R.string.wallet_section_type),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(types) { t ->
-                            FilterChip(selected = type == t, onClick = { type = t }, colors = chipColors, label = { Text(t) })
+                            FilterChip(
+                                selected = type == t,
+                                onClick = { type = t },
+                                colors = chipColors,
+                                label = { Text(localizedWalletType(t)) }
+                            )
                         }
                     }
                 }
@@ -1249,7 +1364,7 @@ fun WalletEditorDialog(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "SAVINGS / TERM DETAILS (OPTIONAL)",
+                            text = stringResource(R.string.wallet_section_savings),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1282,9 +1397,9 @@ fun WalletEditorDialog(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = if (maturityDateIso.isBlank()) {
-                                            "Set maturity date"
+                                            stringResource(R.string.wallet_set_maturity)
                                         } else {
-                                            formatMaturityCountdown(maturityDateIso)
+                                            formatMaturityCountdown(maturityDateIso, ctx, locale)
                                         },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = if (maturityDateIso.isBlank()) {
@@ -1297,7 +1412,7 @@ fun WalletEditorDialog(
                                 if (maturityDateIso.isNotBlank()) {
                                     Icon(
                                         Icons.Rounded.Close,
-                                        contentDescription = "Clear maturity date",
+                                        contentDescription = stringResource(R.string.cd_clear_maturity),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
                                             .size(18.dp)
@@ -1313,8 +1428,8 @@ fun WalletEditorDialog(
                                 val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
                                 interestText = filtered
                             },
-                            label = { Text("Interest rate (% / year)") },
-                            placeholder = { Text("e.g. 4.8") },
+                            label = { Text(stringResource(R.string.wallet_label_interest)) },
+                            placeholder = { Text(stringResource(R.string.wallet_placeholder_interest)) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -1324,7 +1439,11 @@ fun WalletEditorDialog(
                             val yearlyInterest = (balForYield * (parsedInterest / 100.0)).roundToLong()
                             val monthlyInterest = yearlyInterest / 12L
                             Text(
-                                text = "Est. +${formatCompactVnd(yearlyInterest)}/yr (~${formatCompactVnd(monthlyInterest)}/mo)",
+                                text = stringResource(
+                                    R.string.wallet_est_yield,
+                                    formatCompactMoney(yearlyInterest, currency),
+                                    formatCompactMoney(monthlyInterest, currency)
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = theme.incomeColor
                             )
@@ -1332,16 +1451,52 @@ fun WalletEditorDialog(
                     }
                 }
 
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(currencies) { c ->
-                        FilterChip(selected = currency == c, onClick = { currency = c }, colors = chipColors, label = { Text(c) })
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.wallet_section_currency),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(currencies) { c ->
+                            val spec = CurrencyRegistry.get(c)
+                            FilterChip(
+                                selected = currency == c,
+                                onClick = {
+                                    if (currency != c) {
+                                        currency = c
+                                        val defRate = CurrencyRegistry.defaultRateBetween(c, baseCurrency)
+                                        fxRateText = CurrencyRegistry.formatRateForInput(defRate)
+                                        if (CurrencyRegistry.decimalsOf(c) == 0 && balanceText.contains('.')) {
+                                            balanceText = balanceText.substringBefore('.')
+                                        }
+                                    }
+                                },
+                                colors = chipColors,
+                                label = { Text("${spec.code} ${spec.symbol}") }
+                            )
+                        }
                     }
+                }
+
+                AnimatedVisibility(visible = showFxRateField) {
+                    OutlinedTextField(
+                        value = fxRateText,
+                        onValueChange = { raw ->
+                            fxRateText = raw.filter { it.isDigit() || it == '.' || it == ',' }.take(12)
+                        },
+                        label = { Text(stringResource(R.string.wallet_label_fx_rate, currency, baseCurrency)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = fxRateText.isNotEmpty() && parsedFxRate == null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 VeloMoneyOutlinedField(
                     value = balanceText,
                     onValueChange = { balanceText = it },
-                    label = if (existing == null) "Starting balance" else "Current balance",
+                    label = stringResource(if (existing == null) R.string.wallet_label_starting_balance else R.string.wallet_label_current_balance),
                     currency = currency,
                     maxDigits = 14,
                     allowNegative = true,
@@ -1353,13 +1508,13 @@ fun WalletEditorDialog(
                             selected = !logAdjustmentTx,
                             onClick = { logAdjustmentTx = false },
                             colors = chipColors,
-                            label = { Text("Adjust opening") }
+                            label = { Text(stringResource(R.string.wallet_adjust_opening)) }
                         )
                         FilterChip(
                             selected = logAdjustmentTx,
                             onClick = { logAdjustmentTx = true },
                             colors = chipColors,
-                            label = { Text("Log adjustment") }
+                            label = { Text(stringResource(R.string.wallet_log_adjustment)) }
                         )
                     }
                 }
@@ -1367,8 +1522,8 @@ fun WalletEditorDialog(
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(48) },
-                    label = { Text("Note (optional)") },
-                    placeholder = { Text("e.g. Emergency buffer, 12m online term") },
+                    label = { Text(stringResource(R.string.wallet_label_note)) },
+                    placeholder = { Text(stringResource(R.string.wallet_placeholder_note)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1378,16 +1533,16 @@ fun WalletEditorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Include in total balance", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.wallet_include_total), style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = includeInTotal, onCheckedChange = { includeInTotal = it })
                 }
             }
         },
         confirmButton = {
             Button(
-                enabled = name.isNotBlank() && (balanceText.isEmpty() || parsedBal != null),
+                enabled = name.isNotBlank() && (balanceText.isEmpty() || parsedBal != null) && (!showFxRateField || parsedFxRate != null),
                 onClick = {
-                    if (name.isNotBlank() && (balanceText.isEmpty() || parsedBal != null)) {
+                    if (name.isNotBlank() && (balanceText.isEmpty() || parsedBal != null) && (!showFxRateField || parsedFxRate != null)) {
                         val cleanedMaturity = if (role == "savings") maturityDateIso.trim() else ""
                         val cleanedInterest = if (role == "savings") parsedInterest else 0.0
                         val icon = when (role) {
@@ -1409,11 +1564,10 @@ fun WalletEditorDialog(
                                 else -> 0xFF10B981
                             }
                         }
-                        val rate = when (currency) {
-                            "USD" -> 25_400.0
-                            "EUR" -> 27_000.0
-                            "JPY" -> 165.0
-                            else -> 1.0
+                        val rateToVnd = if (showFxRateField) {
+                            CurrencyRegistry.rateToVndFromBase(currency, parsedFxRate ?: 1.0, baseCurrency)
+                        } else {
+                            CurrencyRegistry.defaultRateToVnd(currency)
                         }
                         val enteredBal = parsedBal ?: 0L
                         val txDelta = if (editing != null) editing.balance - editing.wallet.initialBalance else 0L
@@ -1430,7 +1584,7 @@ fun WalletEditorDialog(
                                 role = role,
                                 currency = currency,
                                 initialBalance = computedInitial,
-                                exchangeRateToVnd = rate,
+                                exchangeRateToVnd = rateToVnd,
                                 colorHex = color,
                                 iconKey = icon,
                                 includeInTotal = includeInTotal,
@@ -1445,16 +1599,16 @@ fun WalletEditorDialog(
                         )
                     }
                 }
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (existing != null && canDelete) {
                     TextButton(onClick = { showDeleteConfirm = true }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         }
     )
@@ -1476,10 +1630,10 @@ fun WalletEditorDialog(
                         }
                         showDatePicker = false
                     }
-                ) { Text("Select") }
+                ) { Text(stringResource(R.string.action_select)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         ) {
             DatePicker(state = pickerState)
@@ -1489,21 +1643,30 @@ fun WalletEditorDialog(
     if (showDeleteConfirm && existing != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete ${existing.name}?") },
+            title = { Text(stringResource(R.string.wallet_delete_title, existing.name)) },
             text = {
-                Text("Any transactions or recurring bills in this account will be safely reassigned to another account before deleting.")
+                Text(stringResource(R.string.wallet_delete_body))
             },
             confirmButton = {
                 Button(onClick = {
                     showDeleteConfirm = false
                     onDelete(existing)
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
+}
+
+@Composable
+private fun localizedWalletType(type: String): String = when (type.lowercase()) {
+    "bank" -> stringResource(R.string.wallet_type_bank)
+    "cash" -> stringResource(R.string.wallet_type_cash)
+    "e-wallet", "ewallet" -> stringResource(R.string.wallet_type_ewallet)
+    "card" -> stringResource(R.string.wallet_type_card)
+    else -> type
 }
 
 @Composable
@@ -1529,75 +1692,97 @@ private fun LiquidityDotItem(
     }
 }
 
-private fun formatMaturityCountdown(dateIso: String): String {
+private fun formatMaturityCountdown(
+    dateIso: String,
+    ctx: android.content.Context,
+    locale: Locale = Locale.US
+): String {
     return runCatching {
         val target = LocalDate.parse(dateIso)
         val today = LocalDate.now()
-        val pretty = target.format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US))
+        val pat = if (locale.language.equals("vi", ignoreCase = true)) "dd/MM/yyyy" else "dd MMM yyyy"
+        val pretty = target.format(DateTimeFormatter.ofPattern(pat, locale))
         val days = ChronoUnit.DAYS.between(today, target)
         when {
-            days <= 0L -> "$pretty · Matured"
-            days < 30L -> "$pretty · ${days}d left"
+            days <= 0L -> ctx.getString(R.string.maturity_matured, pretty)
+            days < 30L -> ctx.getString(R.string.maturity_days_left, pretty, days)
             else -> {
                 val months = ChronoUnit.MONTHS.between(today, target).coerceAtLeast(1L)
                 if (months >= 12L) {
                     val yrs = months / 12L
                     val rem = months % 12L
-                    if (rem > 0L) "$pretty · ${yrs}y ${rem}m left" else "$pretty · ${yrs}y left"
+                    if (rem > 0L) ctx.getString(R.string.maturity_years_months_left, pretty, yrs, rem)
+                    else ctx.getString(R.string.maturity_years_left, pretty, yrs)
                 } else {
-                    "$pretty · ${months}m left"
+                    ctx.getString(R.string.maturity_months_left, pretty, months)
                 }
             }
         }
     }.getOrDefault(dateIso)
 }
 
-private fun buildWalletCardMeta(wallet: WalletEntity): String {
-    if (!wallet.includeInTotal) return "Excluded from net worth"
+private fun buildWalletCardMeta(
+    wallet: WalletEntity,
+    ctx: android.content.Context,
+    locale: Locale = Locale.US
+): String {
+    if (!wallet.includeInTotal) return ctx.getString(R.string.wallet_meta_excluded)
     val apyStr = if (wallet.interestRatePct > 0.0) {
         val fmt = if (wallet.interestRatePct % 1.0 == 0.0) "${wallet.interestRatePct.toInt()}%" else "${wallet.interestRatePct}%"
-        "$fmt/yr"
+        ctx.getString(R.string.wallet_meta_per_yr, fmt)
     } else ""
     return when (wallet.role.lowercase()) {
         "savings" -> {
             when {
                 wallet.maturityDateIso.isNotBlank() && apyStr.isNotEmpty() ->
-                    "${formatMaturityCountdown(wallet.maturityDateIso)} · $apyStr"
+                    "${formatMaturityCountdown(wallet.maturityDateIso, ctx, locale)} · $apyStr"
                 wallet.maturityDateIso.isNotBlank() ->
-                    formatMaturityCountdown(wallet.maturityDateIso)
+                    formatMaturityCountdown(wallet.maturityDateIso, ctx, locale)
                 apyStr.isNotEmpty() ->
-                    if (wallet.note.isNotBlank()) "$apyStr · ${wallet.note}" else "$apyStr savings"
+                    if (wallet.note.isNotBlank()) "$apyStr · ${wallet.note}" else ctx.getString(R.string.wallet_meta_apy_savings, apyStr)
                 wallet.note.isNotBlank() -> wallet.note
-                else -> "Savings vault"
+                else -> ctx.getString(R.string.wallet_meta_savings_vault)
             }
         }
-        "reserve" -> wallet.note.ifBlank { "Backup reserve" }
-        else -> wallet.note.ifBlank { "Daily liquid" }
+        "reserve" -> wallet.note.ifBlank { ctx.getString(R.string.wallet_meta_backup_reserve) }
+        else -> wallet.note.ifBlank { ctx.getString(R.string.wallet_meta_daily_liquid) }
     }
 }
 
-fun formatMonthTitle(ym: String): String {
+fun formatMonthTitle(ym: String, locale: Locale = Locale.US): String {
     return runCatching {
         val parsed = YearMonth.parse(ym)
-        parsed.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+        parsed.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
     }.getOrDefault(ym)
 }
 
-fun formatShortMonth(ym: String): String {
+fun formatShortMonth(ym: String, locale: Locale = Locale.US): String {
     return runCatching {
         val parsed = YearMonth.parse(ym)
-        parsed.format(DateTimeFormatter.ofPattern("MMM yy", Locale.US))
+        if (locale.language.equals("vi", ignoreCase = true)) {
+            "T${parsed.monthValue}/${parsed.year % 100}"
+        } else {
+            parsed.format(DateTimeFormatter.ofPattern("MMM yy", locale))
+        }
     }.getOrDefault(ym)
 }
 
-fun formatDayHeader(dateIso: String): String {
+fun formatDayHeader(
+    dateIso: String,
+    todayLabel: String = "Today",
+    yesterdayLabel: String = "Yesterday",
+    locale: Locale = Locale.US
+): String {
     return runCatching {
         val d = LocalDate.parse(dateIso)
         val today = LocalDate.now()
+        val shortPat = if (locale.language.equals("vi", ignoreCase = true)) "dd/MM" else "dd MMM"
+        val fullPat = if (locale.language.equals("vi", ignoreCase = true)) "EEE, dd/MM" else "EEE, dd MMM"
         when (d) {
-            today -> "Today · ${d.format(DateTimeFormatter.ofPattern("dd MMM", Locale.US))}"
-            today.minusDays(1) -> "Yesterday · ${d.format(DateTimeFormatter.ofPattern("dd MMM", Locale.US))}"
-            else -> d.format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.US))
+            today -> "$todayLabel · ${d.format(DateTimeFormatter.ofPattern(shortPat, locale))}"
+            today.minusDays(1) -> "$yesterdayLabel · ${d.format(DateTimeFormatter.ofPattern(shortPat, locale))}"
+            else -> d.format(DateTimeFormatter.ofPattern(fullPat, locale))
         }
     }.getOrDefault(dateIso)
 }

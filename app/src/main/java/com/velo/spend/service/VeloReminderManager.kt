@@ -17,7 +17,9 @@ import com.velo.spend.MainActivity
 import com.velo.spend.R
 import com.velo.spend.data.db.VeloDatabase
 import com.velo.spend.data.prefs.VeloPrefs
-import com.velo.spend.ui.components.formatCompactVnd
+import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.LocaleHelper
+import com.velo.spend.ui.components.formatCompactMoney
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,12 +38,13 @@ object VeloReminderManager {
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
             val existing = mgr.getNotificationChannel(CHANNEL_ID)
             if (existing == null) {
+                val lCtx = LocaleHelper.wrapContext(context)
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Bills & Maturity Reminders",
+                    lCtx.getString(R.string.reminder_channel_name),
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Gentle reminders for upcoming recurring bills and maturing term deposits"
+                    description = lCtx.getString(R.string.reminder_channel_desc)
                 }
                 mgr.createNotificationChannel(channel)
             }
@@ -97,9 +100,12 @@ object VeloReminderManager {
         if (!force && settings.lastReminderDateIso == todayIso) return 0
 
         ensureChannel(context)
+        val lCtx = LocaleHelper.wrapContext(context, settings.languageTag)
+        val baseCurrency = settings.defaultCurrency
         val dao = VeloDatabase.get(context).dao()
         val recurring = dao.getActiveRecurringOnce().filter { it.type == "expense" }
         val wallets = dao.getWalletsOnce()
+        val walletsById = wallets.associateBy { it.id }
 
         val dueBills = recurring.mapNotNull { rec ->
             val due = runCatching { LocalDate.parse(rec.nextDueDateIso) }.getOrNull() ?: return@mapNotNull null
@@ -128,25 +134,35 @@ object VeloReminderManager {
         var sentCount = 0
 
         if (dueBills.isNotEmpty()) {
-            val totalDue = dueBills.sumOf { it.first.amount }
+            val totalDueBase = dueBills.sumOf { (b, _) ->
+                val w = walletsById[b.walletId]
+                val cur = w?.currency ?: baseCurrency
+                val rate = w?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(cur)
+                CurrencyRegistry.convertMinor(b.amount, cur, rate, baseCurrency)
+            }
             val title = if (dueBills.size == 1) {
                 val (b, d) = dueBills.first()
                 when {
-                    d < 0L -> "${b.title} is overdue"
-                    d == 0L -> "${b.title} is due today"
-                    d == 1L -> "${b.title} due tomorrow"
-                    else -> "${b.title} due in ${d}d"
+                    d < 0L -> lCtx.getString(R.string.reminder_bill_overdue, b.title)
+                    d == 0L -> lCtx.getString(R.string.reminder_bill_today, b.title)
+                    d == 1L -> lCtx.getString(R.string.reminder_bill_tomorrow, b.title)
+                    else -> lCtx.getString(R.string.reminder_bill_in_days, b.title, d)
                 }
             } else {
-                "${dueBills.size} bills due soon · ${formatCompactVnd(totalDue)}"
+                lCtx.getString(
+                    R.string.reminder_bills_multi,
+                    dueBills.size,
+                    formatCompactMoney(totalDueBase, baseCurrency)
+                )
             }
             val body = dueBills.take(3).joinToString(" · ") { (b, d) ->
+                val billCur = walletsById[b.walletId]?.currency ?: baseCurrency
                 val whenStr = when {
-                    d < 0L -> "overdue"
-                    d == 0L -> "today"
-                    else -> "in ${d}d"
+                    d < 0L -> lCtx.getString(R.string.reminder_when_overdue)
+                    d == 0L -> lCtx.getString(R.string.reminder_when_today)
+                    else -> lCtx.getString(R.string.reminder_when_in_days, d)
                 }
-                "${b.title} (${formatCompactVnd(b.amount)}, $whenStr)"
+                "${b.title} (${formatCompactMoney(b.amount, billCur)}, $whenStr)"
             }
             val notif = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -163,8 +179,12 @@ object VeloReminderManager {
 
         if (maturingDeposits.isNotEmpty()) {
             val (w, d) = maturingDeposits.first()
-            val title = if (d == 0L) "${w.name} matures today" else "${w.name} matures in ${d}d"
-            val body = "Term savings maturing on ${w.maturityDateIso}. Review renewal or transfer to spending."
+            val title = if (d == 0L) {
+                lCtx.getString(R.string.reminder_matures_today, w.name)
+            } else {
+                lCtx.getString(R.string.reminder_matures_in_days, w.name, d)
+            }
+            val body = lCtx.getString(R.string.reminder_maturity_body, w.maturityDateIso)
             val notif = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle(title)
