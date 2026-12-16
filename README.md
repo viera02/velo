@@ -3,13 +3,14 @@
   <h1>Velo</h1>
   <p>Offline-first personal finance and cashflow tracker for Android, built with Jetpack Compose.</p>
   <p>
-    <a href="https://github.com/vytr09/velo/releases/latest"><img src="https://img.shields.io/github/v/release/vytr09/velo?style=flat-square&label=Download%20APK&color=2BB67D" alt="Download APK" /></a>
-    <a href="https://github.com/vytr09/velo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/vytr09/velo/ci.yml?style=flat-square&label=CI" alt="Android CI" /></a>
-    <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" /></a>
-    <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/Jetpack%20Compose-2024.10.01-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" /></a>
-    <a href="https://developer.android.com/about/versions/oreo"><img src="https://img.shields.io/badge/Min%20SDK-26%20%28Android%208.0%29-34A853?style=flat-square" alt="Min SDK 26" /></a>
-    <a href="#privacy--security"><img src="https://img.shields.io/badge/Network-Offline--First-1F2937?style=flat-square" alt="Offline-First" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square" alt="MIT License" /></a>
+    <a href="https://github.com/vytr09/velo/releases/latest"><img src="https://img.shields.io/github/v/release/vytr09/velo?style=flat&label=Download%20APK&color=2BB67D" alt="Download APK" /></a>
+    <a href="https://github.com/vytr09/velo/actions/workflows/ci.yml"><img src="https://github.com/vytr09/velo/actions/workflows/ci.yml/badge.svg?branch=main" alt="Android CI" /></a>
+    <a href="#privacy--security"><img src="https://img.shields.io/badge/Network-Offline--First-1F2937?style=flat" alt="Offline-First" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=flat" alt="MIT License" /></a>
+    <br />
+    <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin" /></a>
+    <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/Jetpack%20Compose-2024.10.01-4285F4?style=flat&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" /></a>
+    <a href="https://developer.android.com/about/versions/oreo"><img src="https://img.shields.io/badge/Min%20SDK-26%20%28Android%208.0%29-34A853?style=flat" alt="Min SDK 26" /></a>
   </p>
 </div>
 
