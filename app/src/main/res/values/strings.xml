@@ -3,7 +3,7 @@
     <!-- App Metadata -->
     <string name="app_name">Velo</string>
     <string name="notification_listener_label">Velo Auto-Capture</string>
-    <string name="widget_description">Quick balance, monthly spend, and 1-tap add transaction</string>
+    <string name="widget_description">Balance, monthly spend, and add transaction shortcut</string>
 
     <!-- Navigation & Common Actions -->
     <string name="nav_home">Home</string>
@@ -48,7 +48,7 @@
 
     <!-- Biometric & Lock Screen -->
     <string name="biometric_title">Unlock Velo</string>
-    <string name="biometric_subtitle">Verify your identity to access your finances</string>
+    <string name="biometric_subtitle">Verify to open Velo</string>
     <string name="biometric_use_pin">Use PIN</string>
     <string name="lock_biometrics_hint">Locked with biometrics</string>
     <string name="lock_unlock_fingerprint">Unlock with Fingerprint</string>
@@ -140,7 +140,7 @@
     <string name="wallet_section_type">ACCOUNT TYPE</string>
     <string name="wallet_section_currency">CURRENCY</string>
     <string name="wallet_section_savings">SAVINGS / TERM DETAILS (OPTIONAL)</string>
-    <string name="wallet_hint_spending">Liquid money for daily spending. Default account in Quick Entry.</string>
+    <string name="wallet_hint_spending">Money for daily spending. Used by default in Quick Entry.</string>
     <string name="wallet_hint_reserve">Emergency or backup money. Counted in Net Worth, kept out of Spendable.</string>
     <string name="wallet_hint_savings">Term deposits or locked savings. Tracks maturity countdown and APY.</string>
     <string name="wallet_set_maturity">Set maturity date</string>
@@ -313,7 +313,7 @@
     <string name="inbox_count">%1$d auto-captured alert(s)</string>
     <string name="inbox_clear_all">Clear all</string>
     <string name="inbox_empty_title">Inbox is clear</string>
-    <string name="inbox_empty_body">Real bank &amp; e-wallet alerts will appear here automatically (promo spam filtered out).</string>
+    <string name="inbox_empty_body">Bank and e-wallet transaction alerts appear here. Promo messages are filtered out.</string>
     <string name="inbox_clear_confirm_title">Clear all alerts?</string>
     <string name="inbox_clear_confirm_body">Dismiss all %1$d pending bank alerts without logging them?</string>
     <string name="inbox_approve">Approve</string>
@@ -327,7 +327,7 @@
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System Default</string>
     <string name="settings_currency_picker_title">Base Currency</string>
-    <string name="settings_currency_picker_hint">Accounts in other currencies automatically convert into this display currency using their exchange rate.</string>
+    <string name="settings_currency_picker_hint">Accounts in other currencies convert into this currency using their saved exchange rate.</string>
     <string name="settings_language_picker_title">Language</string>
     <string name="settings_section_appearance">Appearance · 6 Themes</string>
     <string name="settings_section_app_icon">App Icon</string>
@@ -345,12 +345,12 @@
     <string name="settings_section_cycle_reminders">Cycle &amp; Reminders</string>
     <string name="settings_payday_cycle">Payday-to-Payday Cycle</string>
     <string name="settings_payday_sub_on">%1$s · Next pay %2$s</string>
-    <string name="settings_payday_sub_off">Standard calendar month (1st to month end)</string>
+    <string name="settings_payday_sub_off">Calendar month (1st to month end)</string>
     <string name="settings_payday_day_label">PAYDAY DAY OF MONTH</string>
     <string name="settings_payday_shift">Shift weekends &amp; VN holidays</string>
-    <string name="settings_payday_shift_sub">Moves Sat/Sun/holiday payday to closest prior business day</string>
+    <string name="settings_payday_shift_sub">Moves weekend or holiday paydays to the previous business day</string>
     <string name="settings_reminders">Bill &amp; Maturity Reminders</string>
-    <string name="settings_reminders_sub">Offline alerts 3d before bills &amp; 7d before term maturity</string>
+    <string name="settings_reminders_sub">Local alerts 3 days before bills and 7 days before term maturity</string>
     <string name="settings_section_categories">Categories · %1$d</string>
     <string name="settings_manage_categories">Manage Categories</string>
     <string name="settings_manage_categories_sub">Edit names, icons, colors, or remove unused categories</string>
@@ -407,7 +407,7 @@
     <string name="reminder_when_in_days">in %1$dd</string>
     <string name="reminder_matures_today">%1$s matures today</string>
     <string name="reminder_matures_in_days">%1$s matures in %2$dd</string>
-    <string name="reminder_maturity_body">Term savings maturing on %1$s. Review renewal or transfer to spending.</string>
+    <string name="reminder_maturity_body">Matures on %1$s. Check renewal terms or move it to a spending account.</string>
 
     <!-- Default Category Display Names (canonical DB keys stay stable) -->
     <string name="cat_food_beverage">Food &amp; Beverage</string>
@@ -445,18 +445,18 @@
 
     <!-- First-Run Welcome / Onboarding -->
     <string name="onboarding_title">Welcome to Velo</string>
-    <string name="onboarding_subtitle">Local spending tracker that stays on your phone. Set your defaults below, or change them anytime in Preferences.</string>
+    <string name="onboarding_subtitle">Pick your starting settings. You can change any of them later in Preferences.</string>
     <string name="onboarding_step_language">LANGUAGE</string>
     <string name="onboarding_step_currency">BASE CURRENCY</string>
     <string name="onboarding_step_theme">APPEARANCE</string>
     <string name="onboarding_step_cycle">BUDGET CYCLE</string>
     <string name="onboarding_cycle_calendar">1st of month</string>
     <string name="onboarding_cycle_payday">Payday cycle</string>
-    <string name="onboarding_cycle_hint_calendar">Tracks each standard calendar month from the 1st to month-end.</string>
-    <string name="onboarding_cycle_hint_payday">Tracks spending from one payday to the next (shifts weekends automatically).</string>
-    <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_cycle_hint_calendar">Counts spending from the 1st to the last day of each month.</string>
+    <string name="onboarding_cycle_hint_payday">Counts spending from one payday to the next, moving weekend paydays to Friday.</string>
+    <string name="onboarding_get_started">Get started</string>
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_privacy_note">Offline only · Data stays on this device</string>
     <string name="settings_rerun_intro">Setup Guide</string>
-    <string name="settings_rerun_intro_sub">Re-open quick language, currency &amp; theme setup</string>
+    <string name="settings_rerun_intro_sub">Open the first-time setup screen again</string>
 </resources>

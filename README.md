@@ -40,7 +40,7 @@ Velo is a local Android expense and cashflow tracker with no `INTERNET` permissi
   </tr>
 </table>
 
-*Preview screens use sample VND data. Fresh installs open a quick first-run setup for language, base currency, theme, and budget cycle, then start empty with default categories and `0` Main Bank and Cash wallets.*
+*Preview screens use sample VND data. Fresh installs open a first-run setup for language, base currency, theme, and budget cycle, then start empty with default categories and `0` Main Bank and Cash wallets.*
 
 ## Download
 

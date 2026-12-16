@@ -3,7 +3,7 @@
     <!-- App Metadata -->
     <string name="app_name">Velo</string>
     <string name="notification_listener_label">Velo Tự động ghi nhận</string>
-    <string name="widget_description">Xem nhanh số dư, chi tiêu chu kỳ và thêm giao dịch 1 chạm</string>
+    <string name="widget_description">Xem số dư, chi tiêu trong kỳ và thêm giao dịch</string>
 
     <!-- Navigation & Common Actions -->
     <string name="nav_home">Trang chủ</string>
@@ -313,7 +313,7 @@
     <string name="inbox_count">%1$d thông báo tự động</string>
     <string name="inbox_clear_all">Xóa tất cả</string>
     <string name="inbox_empty_title">Không có thông báo mới</string>
-    <string name="inbox_empty_body">Thông báo biến động số dư thật sẽ hiện tại đây (đã tự lọc tin quảng cáo).</string>
+    <string name="inbox_empty_body">Thông báo biến động số dư sẽ hiện ở đây. Tin quảng cáo được tự lọc.</string>
     <string name="inbox_clear_confirm_title">Xóa tất cả thông báo?</string>
     <string name="inbox_clear_confirm_body">Bỏ qua toàn bộ %1$d thông báo ngân hàng đang chờ mà không ghi vào sổ?</string>
     <string name="inbox_approve">Duyệt</string>
@@ -327,7 +327,7 @@
     <string name="settings_language">Ngôn ngữ</string>
     <string name="settings_language_system">Theo hệ thống</string>
     <string name="settings_currency_picker_title">Đơn vị tiền tệ chính</string>
-    <string name="settings_currency_picker_hint">Các tài khoản khác loại tiền sẽ tự động quy đổi sang đơn vị này theo tỷ giá của từng tài khoản.</string>
+    <string name="settings_currency_picker_hint">Tài khoản khác loại tiền sẽ quy đổi sang đơn vị này theo tỷ giá bạn đặt.</string>
     <string name="settings_language_picker_title">Ngôn ngữ</string>
     <string name="settings_section_appearance">Giao diện · 6 chủ đề</string>
     <string name="settings_section_app_icon">Biểu tượng ứng dụng</string>
@@ -348,9 +348,9 @@
     <string name="settings_payday_sub_off">Tháng dương lịch (từ ngày 1 đến cuối tháng)</string>
     <string name="settings_payday_day_label">NGÀY NHẬN LƯƠNG TRONG THÁNG</string>
     <string name="settings_payday_shift">Lùi ngày cuối tuần &amp; lễ VN</string>
-    <string name="settings_payday_shift_sub">Tự chuyển ngày lương rơi vào T7/CN/lễ về ngày làm việc liền trước</string>
+    <string name="settings_payday_shift_sub">Chuyển ngày lương trùng cuối tuần hoặc ngày lễ về ngày làm việc trước đó</string>
     <string name="settings_reminders">Nhắc hóa đơn &amp; đáo hạn</string>
-    <string name="settings_reminders_sub">Nhắc cục bộ trước 3 ngày hóa đơn &amp; 7 ngày đáo hạn tiết kiệm</string>
+    <string name="settings_reminders_sub">Nhắc trên máy trước 3 ngày đến hạn hóa đơn và 7 ngày đáo hạn tiết kiệm</string>
     <string name="settings_section_categories">Danh mục · %1$d</string>
     <string name="settings_manage_categories">Quản lý danh mục</string>
     <string name="settings_manage_categories_sub">Đổi tên, biểu tượng, màu sắc hoặc xóa danh mục không dùng</string>
@@ -407,7 +407,7 @@
     <string name="reminder_when_in_days">còn %1$d ngày</string>
     <string name="reminder_matures_today">%1$s đáo hạn hôm nay</string>
     <string name="reminder_matures_in_days">%1$s đáo hạn sau %2$d ngày</string>
-    <string name="reminder_maturity_body">Khoản tiết kiệm đáo hạn ngày %1$s. Kiểm tra gia hạn hoặc rút về chi tiêu.</string>
+    <string name="reminder_maturity_body">Đáo hạn ngày %1$s. Kiểm tra gia hạn hoặc chuyển sang tài khoản chi tiêu.</string>
 
     <!-- Default Category Display Names (canonical DB keys stay stable) -->
     <string name="cat_food_beverage">Ăn uống</string>
@@ -444,19 +444,19 @@
     <string name="cat_transfer">Chuyển khoản</string>
 
     <!-- First-Run Welcome / Onboarding -->
-    <string name="onboarding_title">Chào mừng đến Velo</string>
-    <string name="onboarding_subtitle">Sổ chi tiêu lưu trực tiếp trên máy. Chọn cài đặt ban đầu bên dưới, bạn có thể đổi lại bất cứ lúc nào trong Tùy chỉnh.</string>
+    <string name="onboarding_title">Chào mừng đến với Velo</string>
+    <string name="onboarding_subtitle">Chọn thiết lập ban đầu. Bạn có thể đổi lại sau trong Tùy chỉnh.</string>
     <string name="onboarding_step_language">NGÔN NGỮ</string>
-    <string name="onboarding_step_currency">ĐƠN VỊ TIỀN TỆ CHÍNH</string>
+    <string name="onboarding_step_currency">TIỀN TỆ CHÍNH</string>
     <string name="onboarding_step_theme">GIAO DIỆN</string>
     <string name="onboarding_step_cycle">CHU KỲ NGÂN SÁCH</string>
     <string name="onboarding_cycle_calendar">Theo tháng</string>
     <string name="onboarding_cycle_payday">Theo ngày lương</string>
     <string name="onboarding_cycle_hint_calendar">Tính chi tiêu từ ngày 1 đến cuối mỗi tháng.</string>
-    <string name="onboarding_cycle_hint_payday">Tính chi tiêu từ kỳ lương này sang kỳ lương sau, tự lùi nếu rơi vào cuối tuần.</string>
+    <string name="onboarding_cycle_hint_payday">Tính từ kỳ lương này sang kỳ sau. Tự lùi về thứ 6 nếu trùng cuối tuần.</string>
     <string name="onboarding_get_started">Bắt đầu</string>
     <string name="onboarding_skip">Bỏ qua</string>
     <string name="onboarding_privacy_note">Chỉ lưu trên máy · Không cần tài khoản</string>
-    <string name="settings_rerun_intro">Thiết lập nhanh</string>
-    <string name="settings_rerun_intro_sub">Mở lại màn hình chọn nhanh ngôn ngữ, tiền tệ &amp; giao diện</string>
+    <string name="settings_rerun_intro">Thiết lập ban đầu</string>
+    <string name="settings_rerun_intro_sub">Mở lại màn hình thiết lập lần đầu</string>
 </resources>
