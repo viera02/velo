@@ -1,0 +1,133 @@
+package com.velo.spend.data.prefs
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.veloDataStore by preferencesDataStore(name = "velo_prefs")
+
+data class AppSettings(
+    val themeKey: String = "obsidian_emerald",
+    val appIconKey: String = "wallet",
+    val hideBalances: Boolean = false,
+    val showSpendableHero: Boolean = false,
+    val defaultCurrency: String = "VND",
+    val pinCode: String = "",
+    val biometricEnabled: Boolean = false,
+    val autoApproveNotifications: Boolean = false,
+    val paydayCycleEnabled: Boolean = true,
+    val paydayDay: Int = 25,
+    val paydayShiftBusinessDay: Boolean = true,
+    val remindersEnabled: Boolean = true,
+    val lastBackupMillis: Long = 0L,
+    val lastReminderDateIso: String = "",
+    val lastWalletId: Long = 0L,
+    val seeded: Boolean = false
+)
+
+class VeloPrefs(private val context: Context) {
+    private object Keys {
+        val THEME = stringPreferencesKey("theme_key")
+        val APP_ICON = stringPreferencesKey("app_icon_key")
+        val HIDE_BALANCES = booleanPreferencesKey("hide_balances")
+        val SHOW_SPENDABLE_HERO = booleanPreferencesKey("show_spendable_hero")
+        val CURRENCY = stringPreferencesKey("default_currency")
+        val PIN_CODE = stringPreferencesKey("pin_code")
+        val BIOMETRIC = booleanPreferencesKey("biometric_enabled")
+        val AUTO_APPROVE_NOTIF = booleanPreferencesKey("auto_approve_notif")
+        val PAYDAY_CYCLE_ENABLED = booleanPreferencesKey("payday_cycle_enabled")
+        val PAYDAY_DAY = intPreferencesKey("payday_day")
+        val PAYDAY_SHIFT_BIZ = booleanPreferencesKey("payday_shift_biz")
+        val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
+        val LAST_BACKUP_MILLIS = longPreferencesKey("last_backup_millis")
+        val LAST_REMINDER_DATE = stringPreferencesKey("last_reminder_date")
+        val LAST_WALLET_ID = longPreferencesKey("last_wallet_id")
+        val SEEDED = booleanPreferencesKey("seeded_v1")
+    }
+
+    val settingsFlow: Flow<AppSettings> = context.veloDataStore.data.map { p ->
+        AppSettings(
+            themeKey = p[Keys.THEME] ?: "obsidian_emerald",
+            appIconKey = p[Keys.APP_ICON] ?: "wallet",
+            hideBalances = p[Keys.HIDE_BALANCES] ?: false,
+            showSpendableHero = p[Keys.SHOW_SPENDABLE_HERO] ?: false,
+            defaultCurrency = p[Keys.CURRENCY] ?: "VND",
+            pinCode = p[Keys.PIN_CODE] ?: "",
+            biometricEnabled = p[Keys.BIOMETRIC] ?: false,
+            autoApproveNotifications = p[Keys.AUTO_APPROVE_NOTIF] ?: false,
+            paydayCycleEnabled = p[Keys.PAYDAY_CYCLE_ENABLED] ?: true,
+            paydayDay = p[Keys.PAYDAY_DAY] ?: 25,
+            paydayShiftBusinessDay = p[Keys.PAYDAY_SHIFT_BIZ] ?: true,
+            remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: true,
+            lastBackupMillis = p[Keys.LAST_BACKUP_MILLIS] ?: 0L,
+            lastReminderDateIso = p[Keys.LAST_REMINDER_DATE] ?: "",
+            lastWalletId = p[Keys.LAST_WALLET_ID] ?: 0L,
+            seeded = p[Keys.SEEDED] ?: false
+        )
+    }
+
+    suspend fun getSettingsOnce(): AppSettings = settingsFlow.first()
+
+    suspend fun setTheme(key: String) {
+        context.veloDataStore.edit { it[Keys.THEME] = key }
+    }
+
+    suspend fun setAppIcon(key: String) {
+        context.veloDataStore.edit { it[Keys.APP_ICON] = key }
+    }
+
+    suspend fun setHideBalances(hide: Boolean) {
+        context.veloDataStore.edit { it[Keys.HIDE_BALANCES] = hide }
+    }
+
+    suspend fun setShowSpendableHero(showSpendable: Boolean) {
+        context.veloDataStore.edit { it[Keys.SHOW_SPENDABLE_HERO] = showSpendable }
+    }
+
+    suspend fun setPaydayCycle(enabled: Boolean, day: Int, shiftBusinessDay: Boolean) {
+        context.veloDataStore.edit {
+            it[Keys.PAYDAY_CYCLE_ENABLED] = enabled
+            it[Keys.PAYDAY_DAY] = day.coerceIn(1, 28)
+            it[Keys.PAYDAY_SHIFT_BIZ] = shiftBusinessDay
+        }
+    }
+
+    suspend fun setRemindersEnabled(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setLastBackupMillis(millis: Long) {
+        context.veloDataStore.edit { it[Keys.LAST_BACKUP_MILLIS] = millis }
+    }
+
+    suspend fun setLastReminderDateIso(dateIso: String) {
+        context.veloDataStore.edit { it[Keys.LAST_REMINDER_DATE] = dateIso }
+    }
+
+    suspend fun setPinCode(pin: String) {
+        context.veloDataStore.edit { it[Keys.PIN_CODE] = pin }
+    }
+
+    suspend fun setBiometricEnabled(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.BIOMETRIC] = enabled }
+    }
+
+    suspend fun setAutoApproveNotifications(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.AUTO_APPROVE_NOTIF] = enabled }
+    }
+
+    suspend fun setLastWalletId(walletId: Long) {
+        context.veloDataStore.edit { it[Keys.LAST_WALLET_ID] = walletId }
+    }
+
+    suspend fun markSeeded() {
+        context.veloDataStore.edit { it[Keys.SEEDED] = true }
+    }
+}

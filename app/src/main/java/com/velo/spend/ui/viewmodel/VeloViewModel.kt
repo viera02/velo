@@ -1,0 +1,519 @@
+package com.velo.spend.ui.viewmodel
+
+import android.app.Application
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.velo.spend.VeloApp
+import com.velo.spend.data.model.BudgetEntity
+import com.velo.spend.data.model.CategoryEntity
+import com.velo.spend.data.model.DebtEntity
+import com.velo.spend.data.model.PendingNotificationEntity
+import com.velo.spend.data.model.RecurringEntity
+import com.velo.spend.data.model.SavingsGoalEntity
+import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.model.WalletEntity
+import com.velo.spend.data.prefs.AppSettings
+import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.service.VeloReminderManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
+@Immutable
+data class WalletWithBalance(
+    val wallet: WalletEntity,
+    val balance: Long,
+    val balanceVnd: Long
+)
+
+@Immutable
+data class CategorySpendStat(
+    val categoryName: String,
+    val amount: Long,
+    val count: Int,
+    val share: Float
+)
+
+@Immutable
+data class MonthlyCashflowStat(
+    val monthIso: String,
+    val shortLabel: String,
+    val income: Long,
+    val expense: Long,
+    val net: Long
+)
+
+@Immutable
+data class NetWorthPoint(
+    val monthIso: String,
+    val shortLabel: String,
+    val balance: Long
+)
+
+@Immutable
+data class QuickTemplate(
+    val note: String,
+    val categoryName: String,
+    val amount: Long,
+    val walletId: Long,
+    val count: Int
+)
+
+@Immutable
+data class VeloUiState(
+    val wallets: List<WalletWithBalance> = emptyList(),
+    val walletsById: Map<Long, WalletEntity> = emptyMap(),
+    val totalNetWorthVnd: Long = 0L,
+    val spendableTotalVnd: Long = 0L,
+    val reserveTotalVnd: Long = 0L,
+    val savingsTotalVnd: Long = 0L,
+    val upcomingBillsInCycle: List<RecurringEntity> = emptyList(),
+    val upcomingBillsTotalVnd: Long = 0L,
+    val freeToSpendVnd: Long = 0L,
+    val maturingSoonWallet: WalletWithBalance? = null,
+    val categories: List<CategoryEntity> = emptyList(),
+    val categoriesByName: Map<String, CategoryEntity> = emptyMap(),
+    val expenseCategoriesByFreq: List<CategoryEntity> = emptyList(),
+    val incomeCategoriesByFreq: List<CategoryEntity> = emptyList(),
+    val quickTemplates: List<QuickTemplate> = emptyList(),
+    val transactions: List<TransactionEntity> = emptyList(),
+    val availableMonths: List<String> = emptyList(),
+    val monthIncome: Long = 0L,
+    val monthExpense: Long = 0L,
+    val monthNet: Long = 0L,
+    val monthBudgetedExpense: Long = 0L,
+    val monthExcludedExpense: Long = 0L,
+    val excludedBudgetCategories: Set<String> = emptySet(),
+    val paceTargetVnd: Long = 0L,
+    val paceUsingBudget: Boolean = false,
+    val cycleDayIndex: Int = 1,
+    val cycleTotalDays: Int = 30,
+    val cycleElapsedFraction: Float = 0.5f,
+    val prev3AvgExpense: Long = 0L,
+    val safeToSpendDaily: Long? = null,
+    val daysLeftInMonth: Int = 1,
+    val topMonthCategories: List<CategorySpendStat> = emptyList(),
+    val recentTransactions: List<TransactionEntity> = emptyList(),
+    val sixMonthCashflow: List<MonthlyCashflowStat> = emptyList(),
+    val netWorthHistory: List<NetWorthPoint> = emptyList(),
+    val budgets: List<BudgetEntity> = emptyList(),
+    val recurring: List<RecurringEntity> = emptyList(),
+    val debts: List<DebtEntity> = emptyList(),
+    val goals: List<SavingsGoalEntity> = emptyList(),
+    val pendingNotifications: List<PendingNotificationEntity> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    val settingsLoaded: Boolean = false,
+    val selectedMonth: String = LocalDate.now().toString().take(7),
+    val currentMonthIso: String = LocalDate.now().toString().take(7),
+    val currentCycleTitle: String = "",
+    val selectedCycleTitle: String = "",
+    val nextPaydayIso: String = "",
+    val ready: Boolean = false
+)
+
+class VeloViewModel(app: Application) : AndroidViewModel(app) {
+    val repo = (app as VeloApp).repository
+
+    private val selectedMonthFlow = MutableStateFlow<String?>(null)
+    private val readyFlow = MutableStateFlow(false)
+
+    val uiState: StateFlow<VeloUiState> = combine(
+        combine(
+            repo.walletsFlow,
+            repo.categoriesFlow,
+            repo.transactionsFlow,
+            repo.budgetsFlow,
+            repo.recurringFlow
+        ) { wallets, cats, txs, budgets, rec ->
+            Tuple5(wallets, cats, txs, budgets, rec)
+        },
+        combine(
+            repo.debtsFlow,
+            repo.goalsFlow,
+            repo.pendingNotificationsFlow,
+            repo.prefs.settingsFlow,
+            selectedMonthFlow
+        ) { debts, goals, pending, settings, month ->
+            Tuple5(debts, goals, pending, settings, month)
+        },
+        readyFlow
+    ) { part1, part2, ready ->
+        val (wallets, cats, txs, budgets, rec) = part1
+        val (debts, goals, pending, settings, month) = part2
+
+        val walletsById = wallets.associateBy { it.id }
+        fun txVnd(tx: TransactionEntity): Long {
+            val rate = walletsById[tx.walletId]?.exchangeRateToVnd ?: 1.0
+            return (tx.amount * rate).toLong()
+        }
+
+        // Precompute wallet balances off main thread and sort cleanly by purpose (Spending -> Reserve -> Savings)
+        fun roleOrder(role: String): Int = when (role.lowercase()) {
+            "spending" -> 0
+            "reserve" -> 1
+            "savings" -> 2
+            else -> 3
+        }
+        val computedWallets = wallets.map { w ->
+            var bal = w.initialBalance
+            for (tx in txs) {
+                when (tx.type) {
+                    "income" -> if (tx.walletId == w.id) bal += tx.amount
+                    "expense" -> if (tx.walletId == w.id) bal -= tx.amount
+                    "transfer" -> {
+                        if (tx.walletId == w.id) bal -= tx.amount
+                        if (tx.toWalletId == w.id) bal += tx.amount
+                    }
+                }
+            }
+            val vnd = (bal * w.exchangeRateToVnd).toLong()
+            WalletWithBalance(w, bal, vnd)
+        }.sortedWith(compareBy<WalletWithBalance> { roleOrder(it.wallet.role) }.thenByDescending { it.balanceVnd })
+        val includedComputed = computedWallets.filter { it.wallet.includeInTotal }
+        val netWorth = includedComputed.sumOf { it.balanceVnd }
+        val spendableTotal = includedComputed.filter { it.wallet.role == "spending" }.sumOf { it.balanceVnd }
+        val reserveTotal = includedComputed.filter { it.wallet.role == "reserve" }.sumOf { it.balanceVnd }
+        val savingsTotal = includedComputed.filter { it.wallet.role == "savings" }.sumOf { it.balanceVnd }
+
+        // Category frequency ordering for 1-thumb quick entry
+        val freqMap = txs.groupingBy { it.categoryName }.eachCount()
+        val catByName = cats.associateBy { it.name }
+        val expByFreq = cats.filter { it.type == "expense" }
+            .sortedWith(compareByDescending<CategoryEntity> { freqMap[it.name] ?: 0 }.thenBy { it.name })
+        val incByFreq = cats.filter { it.type == "income" }
+            .sortedWith(compareByDescending<CategoryEntity> { freqMap[it.name] ?: 0 }.thenBy { it.name })
+
+        // Active cycle calculation (supports standard 1st-of-month OR Payday-to-Payday e.g. 25th adjusted for weekends/VN holidays!)
+        val today = LocalDate.now()
+        val pdEnabled = settings.paydayCycleEnabled
+        val pdDay = settings.paydayDay
+        val pdShift = settings.paydayShiftBusinessDay
+        val currentMonthStr = PaydayCycle.cycleKeyForDate(today, pdEnabled, pdDay, pdShift)
+        val currentWindow = PaydayCycle.windowForKey(currentMonthStr, pdEnabled, pdDay, pdShift)
+        val activeSelectedMonth = month ?: currentMonthStr
+        val currentYm = runCatching { YearMonth.parse(currentMonthStr) }.getOrDefault(YearMonth.from(today))
+
+        fun txCycleKey(tx: TransactionEntity): String =
+            PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift)
+
+        val byMonthMap = txs.groupBy { txCycleKey(it) }
+        val curMonthTxs = byMonthMap[currentMonthStr].orEmpty()
+        val monthInc = curMonthTxs.filter { it.type == "income" }.sumOf { txVnd(it) }
+        val monthExp = curMonthTxs.filter { it.type == "expense" }.sumOf { txVnd(it) }
+        val monthNet = monthInc - monthExp
+
+        val prev3Keys = (1L..3L).map { currentYm.minusMonths(it).toString() }.toSet()
+        val prev3Txs = txs.filter { it.type == "expense" && txCycleKey(it) in prev3Keys }
+        val prev3ActiveMonths = prev3Txs.map { txCycleKey(it) }.distinct().size.coerceAtLeast(1)
+        val prev3Sum = prev3Txs.sumOf { txVnd(it) }
+        val prev3Avg = prev3Sum / prev3ActiveMonths.toLong()
+
+        // Controllable spending pace & safe-to-spend daily allowance (respects excluded fixed categories like Family!)
+        val daysLeft = PaydayCycle.daysLeftInWindow(today, currentWindow)
+        val cycleTotalDays = PaydayCycle.daysTotalInWindow(currentWindow)
+        val cycleDayIndex = PaydayCycle.dayIndexInWindow(today, currentWindow)
+        val cycleElapsedFrac = PaydayCycle.cycleElapsedFraction(today, currentWindow)
+
+        val overallBudget = budgets.firstOrNull { it.active && it.categoryName == null }
+        val excludedCats = overallBudget?.excludedSet().orEmpty()
+        val monthExcludedExp = if (excludedCats.isEmpty()) 0L else {
+            curMonthTxs.filter { it.type == "expense" && it.categoryName in excludedCats }.sumOf { txVnd(it) }
+        }
+        val monthBudgetedExp = (monthExp - monthExcludedExp).coerceAtLeast(0L)
+        val paceTarget = overallBudget?.limitAmount ?: prev3Avg
+        val paceUsingBudget = overallBudget != null && overallBudget.limitAmount > 0L
+
+        val safeDaily = paceTarget.takeIf { it > 0L }?.let { limit ->
+            ((limit - monthBudgetedExp) / daysLeft).coerceAtLeast(0L)
+        }
+
+        // Upcoming active bills due on or before the end of the current cycle -> Bill-Aware Free to Spend
+        val upcomingBills = rec.filter { r ->
+            if (!r.active || r.type != "expense") return@filter false
+            val due = runCatching { LocalDate.parse(r.nextDueDateIso) }.getOrNull() ?: return@filter false
+            !due.isAfter(currentWindow.end)
+        }.sortedBy { it.nextDueDateIso }
+        val upcomingBillsTotal = upcomingBills.sumOf { r ->
+            val rate = walletsById[r.walletId]?.exchangeRateToVnd ?: 1.0
+            (r.amount * rate).toLong()
+        }
+        val freeToSpend = (spendableTotal - upcomingBillsTotal).coerceAtLeast(0L)
+
+        // Check if any term savings account matures within 30 days
+        val maturingSoon = computedWallets
+            .filter { it.wallet.role == "savings" && it.wallet.maturityDateIso.isNotBlank() }
+            .mapNotNull { wb ->
+                val mat = runCatching { LocalDate.parse(wb.wallet.maturityDateIso) }.getOrNull() ?: return@mapNotNull null
+                val days = ChronoUnit.DAYS.between(today, mat)
+                if (days in 0L..30L) wb to days else null
+            }
+            .minByOrNull { it.second }?.first
+
+        // Top categories for current cycle on Dashboard
+        val topCats = curMonthTxs.filter { it.type == "expense" }
+            .groupBy { it.categoryName }
+            .map { (name, list) ->
+                val sum = list.sumOf { txVnd(it) }
+                CategorySpendStat(
+                    categoryName = name,
+                    amount = sum,
+                    count = list.size,
+                    share = if (monthExp > 0L) sum.toFloat() / monthExp.toFloat() else 0f
+                )
+            }
+            .sortedByDescending { it.amount }
+            .take(4)
+
+        // Available cycles for quick jump pills
+        val monthsSet = linkedSetOf(currentMonthStr, activeSelectedMonth)
+        byMonthMap.keys.forEach { monthsSet.add(it) }
+        val availMonths = monthsSet.sortedDescending()
+
+        // 6-cycle cashflow anchored to activeSelectedMonth
+        val baseYm = runCatching { YearMonth.parse(activeSelectedMonth) }.getOrDefault(currentYm)
+        val shortNames = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        val cashflow6 = (5L downTo 0L).map { offset ->
+            val ym = baseYm.minusMonths(offset)
+            val key = ym.toString()
+            val list = byMonthMap[key].orEmpty()
+            val inc = list.filter { it.type == "income" }.sumOf { txVnd(it) }
+            val exp = list.filter { it.type == "expense" }.sumOf { txVnd(it) }
+            MonthlyCashflowStat(
+                monthIso = key,
+                shortLabel = shortNames[(ym.monthValue - 1).coerceIn(0, 11)],
+                income = inc,
+                expense = exp,
+                net = inc - exp
+            )
+        }
+
+        // Running Net Worth history (accurate for includeInTotal wallets, transfers, and FX rates!)
+        val includedWallets = wallets.filter { it.includeInTotal }
+        val includedIds = includedWallets.map { it.id }.toSet()
+        val sortedMonthEntries = byMonthMap.entries.sortedBy { it.key }
+        val runningByWallet = includedWallets.associate { it.id to it.initialBalance }.toMutableMap()
+        val nwHistory = sortedMonthEntries.map { (ymStr, list) ->
+            for (tx in list) {
+                when (tx.type) {
+                    "income" -> if (tx.walletId in includedIds) {
+                        runningByWallet[tx.walletId] = (runningByWallet[tx.walletId] ?: 0L) + tx.amount
+                    }
+                    "expense" -> if (tx.walletId in includedIds) {
+                        runningByWallet[tx.walletId] = (runningByWallet[tx.walletId] ?: 0L) - tx.amount
+                    }
+                    "transfer" -> {
+                        if (tx.walletId in includedIds) {
+                            runningByWallet[tx.walletId] = (runningByWallet[tx.walletId] ?: 0L) - tx.amount
+                        }
+                        if (tx.toWalletId != null && tx.toWalletId in includedIds) {
+                            runningByWallet[tx.toWalletId] = (runningByWallet[tx.toWalletId] ?: 0L) + tx.amount
+                        }
+                    }
+                }
+            }
+            val totalAtMonth = includedWallets.sumOf { w ->
+                ((runningByWallet[w.id] ?: 0L) * w.exchangeRateToVnd).toLong()
+            }
+            val mIdx = ymStr.takeLast(2).toIntOrNull()?.minus(1)?.coerceIn(0, 11) ?: 0
+            NetWorthPoint(monthIso = ymStr, shortLabel = shortNames[mIdx], balance = totalAtMonth)
+        }.takeLast(8)
+
+        // Frequent 1-tap quick-entry templates from real habits (e.g. Dinner, Lunch, Gasoline, Laundry)
+        val templates = txs.filter { it.type == "expense" && it.note.trim().length in 2..24 && !it.note.contains("?") }
+            .groupBy { it.note.trim().lowercase() }
+            .mapNotNull { (_, group) ->
+                if (group.size < 3) return@mapNotNull null
+                val latest = group.first()
+                // Use median/most recent common amount
+                val modeAmt = group.groupingBy { it.amount }.eachCount().maxByOrNull { it.value }?.key ?: latest.amount
+                QuickTemplate(
+                    note = latest.note.trim(),
+                    categoryName = latest.categoryName,
+                    amount = modeAmt,
+                    walletId = latest.walletId,
+                    count = group.size
+                )
+            }
+            .sortedByDescending { it.count }
+            .take(5)
+
+        VeloUiState(
+            wallets = computedWallets,
+            walletsById = walletsById,
+            totalNetWorthVnd = netWorth,
+            spendableTotalVnd = spendableTotal,
+            reserveTotalVnd = reserveTotal,
+            savingsTotalVnd = savingsTotal,
+            upcomingBillsInCycle = upcomingBills,
+            upcomingBillsTotalVnd = upcomingBillsTotal,
+            freeToSpendVnd = freeToSpend,
+            maturingSoonWallet = maturingSoon,
+            categories = cats,
+            categoriesByName = catByName,
+            expenseCategoriesByFreq = expByFreq,
+            incomeCategoriesByFreq = incByFreq,
+            quickTemplates = templates,
+            transactions = txs,
+            availableMonths = availMonths,
+            monthIncome = monthInc,
+            monthExpense = monthExp,
+            monthNet = monthNet,
+            monthBudgetedExpense = monthBudgetedExp,
+            monthExcludedExpense = monthExcludedExp,
+            excludedBudgetCategories = excludedCats,
+            paceTargetVnd = paceTarget,
+            paceUsingBudget = paceUsingBudget,
+            cycleDayIndex = cycleDayIndex,
+            cycleTotalDays = cycleTotalDays,
+            cycleElapsedFraction = cycleElapsedFrac,
+            prev3AvgExpense = prev3Avg,
+            safeToSpendDaily = safeDaily,
+            daysLeftInMonth = daysLeft,
+            topMonthCategories = topCats,
+            recentTransactions = txs.take(6),
+            sixMonthCashflow = cashflow6,
+            netWorthHistory = nwHistory,
+            budgets = budgets,
+            recurring = rec,
+            debts = debts,
+            goals = goals,
+            pendingNotifications = pending,
+            settings = settings,
+            settingsLoaded = true,
+            selectedMonth = activeSelectedMonth,
+            currentMonthIso = currentMonthStr,
+            currentCycleTitle = PaydayCycle.formatCycleTitle(currentMonthStr, pdEnabled, pdDay, pdShift),
+            selectedCycleTitle = PaydayCycle.formatCycleTitle(activeSelectedMonth, pdEnabled, pdDay, pdShift),
+            nextPaydayIso = currentWindow.nextPayday.toString(),
+            ready = ready
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VeloUiState())
+
+    init {
+        viewModelScope.launch {
+            repo.ensureSeeded()
+            repo.processAutoRecurring()
+            VeloReminderManager.scheduleDailyCheck(getApplication())
+            VeloReminderManager.checkAndNotify(getApplication(), force = false)
+            readyFlow.value = true
+        }
+    }
+
+    fun selectMonth(ym: String) {
+        selectedMonthFlow.value = ym
+    }
+
+    fun shiftMonth(deltaMonths: Long) {
+        val active = selectedMonthFlow.value ?: uiState.value.currentMonthIso
+        val cur = runCatching { LocalDate.parse("$active-01") }.getOrDefault(LocalDate.now().withDayOfMonth(1))
+        selectedMonthFlow.value = cur.plusMonths(deltaMonths).toString().take(7)
+    }
+
+    fun saveTransaction(tx: TransactionEntity) = viewModelScope.launch { repo.saveTransaction(tx) }
+    fun saveTransferWithFee(tx: TransactionEntity, feeAmount: Long, feeCategory: String) =
+        viewModelScope.launch { repo.saveTransferWithOptionalFee(tx, feeAmount, feeCategory) }
+    fun deleteTransaction(tx: TransactionEntity) = viewModelScope.launch { repo.deleteTransaction(tx) }
+    fun duplicateTransaction(tx: TransactionEntity) = viewModelScope.launch {
+        val today = LocalDate.now()
+        repo.saveTransaction(
+            tx.copy(
+                id = 0L,
+                dateIso = today.toString(),
+                monthIso = today.toString().take(7),
+                timestampMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    fun saveWallet(w: WalletEntity) = viewModelScope.launch { repo.saveWallet(w) }
+    fun reconcileWalletBalance(w: WalletEntity, currentBal: Long, targetBal: Long) =
+        viewModelScope.launch { repo.reconcileWalletBalance(w, currentBal, targetBal) }
+    fun deleteWallet(w: WalletEntity) = viewModelScope.launch { repo.deleteWallet(w) }
+
+    fun addCategory(c: CategoryEntity) = viewModelScope.launch { repo.addCategory(c) }
+    fun saveCategory(c: CategoryEntity, oldName: String? = null) =
+        viewModelScope.launch { repo.saveCategory(c, oldName) }
+    fun deleteCategory(c: CategoryEntity) = viewModelScope.launch { repo.deleteCategory(c) }
+
+    fun saveBudget(b: BudgetEntity) = viewModelScope.launch { repo.saveBudget(b) }
+    fun deleteBudget(b: BudgetEntity) = viewModelScope.launch { repo.deleteBudget(b) }
+
+    fun saveRecurring(r: RecurringEntity) = viewModelScope.launch { repo.saveRecurring(r) }
+    fun deleteRecurring(r: RecurringEntity) = viewModelScope.launch { repo.deleteRecurring(r) }
+    fun logRecurringNow(r: RecurringEntity) = viewModelScope.launch { repo.logRecurringNow(r) }
+
+    fun saveDebt(d: DebtEntity) = viewModelScope.launch { repo.saveDebt(d) }
+    fun deleteDebt(d: DebtEntity) = viewModelScope.launch { repo.deleteDebt(d) }
+    fun recordDebtPayment(d: DebtEntity, amount: Long, walletId: Long) =
+        viewModelScope.launch { repo.recordDebtPayment(d, amount, walletId) }
+
+    fun saveGoal(g: SavingsGoalEntity) = viewModelScope.launch { repo.saveGoal(g) }
+    fun deleteGoal(g: SavingsGoalEntity) = viewModelScope.launch { repo.deleteGoal(g) }
+    fun contributeGoal(g: SavingsGoalEntity, amount: Long) =
+        viewModelScope.launch { repo.contributeToGoal(g, amount) }
+
+    fun approveNotification(n: PendingNotificationEntity, category: String, walletId: Long, note: String) =
+        viewModelScope.launch { repo.approvePendingNotification(n, category, walletId, note) }
+
+    fun dismissNotification(n: PendingNotificationEntity) =
+        viewModelScope.launch { repo.dismissPendingNotification(n) }
+
+    fun dismissAllNotifications() =
+        viewModelScope.launch { repo.dismissAllPendingNotifications() }
+
+    fun matchWalletIdForBank(appLabel: String): Long =
+        repo.matchWalletForBank(appLabel, uiState.value.wallets.map { it.wallet })
+
+    fun simulateBankNotification() = viewModelScope.launch {
+        repo.addOrMergePendingNotification(
+            PendingNotificationEntity(
+                appPackage = "com.VCB",
+                appLabel = "Vietcombank (Test)",
+                rawTitle = "Highlands Coffee",
+                rawText = "TK VCB 0000123456 -65,000 VND lúc 12:30. ND: Highlands Coffee",
+                detectedType = "expense",
+                detectedAmount = 65_000L,
+                suggestedCategory = "Food & Beverage"
+            )
+        )
+    }
+
+    fun setTheme(key: String) = viewModelScope.launch { repo.prefs.setTheme(key) }
+    fun setAppIcon(key: String) = viewModelScope.launch {
+        repo.prefs.setAppIcon(key)
+        com.velo.spend.data.util.AppIconManager.applyIcon(getApplication(), key)
+    }
+    fun toggleHideBalances() = viewModelScope.launch {
+        repo.prefs.setHideBalances(!uiState.value.settings.hideBalances)
+        repo.notifyWidgetUpdate()
+    }
+    fun toggleSpendableHero() = viewModelScope.launch {
+        repo.prefs.setShowSpendableHero(!uiState.value.settings.showSpendableHero)
+    }
+    fun setPaydayCycle(enabled: Boolean, day: Int, shiftBusinessDay: Boolean) = viewModelScope.launch {
+        repo.prefs.setPaydayCycle(enabled, day, shiftBusinessDay)
+        selectedMonthFlow.value = null // snap smoothly to current cycle under new setting
+    }
+    fun setRemindersEnabled(enabled: Boolean) = viewModelScope.launch {
+        repo.prefs.setRemindersEnabled(enabled)
+        if (enabled) {
+            VeloReminderManager.scheduleDailyCheck(getApplication())
+        }
+    }
+    fun setPinCode(pin: String) = viewModelScope.launch { repo.prefs.setPinCode(pin) }
+    fun setBiometricEnabled(enabled: Boolean) = viewModelScope.launch { repo.prefs.setBiometricEnabled(enabled) }
+    fun setAutoApproveNotif(enabled: Boolean) = viewModelScope.launch { repo.prefs.setAutoApproveNotifications(enabled) }
+}
+
+private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)

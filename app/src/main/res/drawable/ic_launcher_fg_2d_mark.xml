@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.80"
+        android:scaleY="0.80">
+        <!-- Clean flat 2D dual-arc brand mark -->
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#F8F6F2"
+            android:strokeWidth="6.4"
+            android:strokeLineCap="round"
+            android:pathData="M32.0,54.8 A22,22 0 0,1 72.2,41.7" />
+        <path
+            android:fillColor="#00000000"
+            android:strokeColor="#99F8F6F2"
+            android:strokeWidth="6.4"
+            android:strokeLineCap="round"
+            android:pathData="M76.0,53.2 A22,22 0 0,1 35.8,66.3" />
+        <path
+            android:fillColor="#F8F6F2"
+            android:pathData="M54,49.6 A4.4,4.4 0 1,0 54,58.4 A4.4,4.4 0 1,0 54,49.6 Z" />
+    </group>
+</vector>

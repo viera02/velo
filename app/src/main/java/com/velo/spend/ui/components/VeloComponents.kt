@@ -1,0 +1,1305 @@
+package com.velo.spend.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.CallReceived
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material.icons.outlined.AttachMoney
+import androidx.compose.material.icons.outlined.Autorenew
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.CreditScore
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.FamilyRestroom
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Flight
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LocalAtm
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Savings
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.Subscriptions
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.velo.spend.ui.theme.LocalVeloTheme
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+fun formatMoney(amount: Long, currency: String = "VND", hide: Boolean = false, showSign: Boolean = false): String {
+    if (hide) return "••••••"
+    val nf = NumberFormat.getNumberInstance(Locale.US)
+    val sign = when {
+        amount < 0 -> "-"
+        showSign && amount > 0 -> "+"
+        else -> ""
+    }
+    val formatted = nf.format(abs(amount))
+    return when (currency.uppercase()) {
+        "VND" -> "$sign$formatted ₫"
+        "USD" -> "$sign$$formatted"
+        "EUR" -> "$sign€$formatted"
+        "JPY" -> "$sign¥$formatted"
+        else -> "$sign$formatted $currency"
+    }
+}
+
+fun currencySymbol(currency: String): String = when (currency.uppercase()) {
+    "VND" -> "₫"
+    "USD" -> "$"
+    "EUR" -> "€"
+    "JPY" -> "¥"
+    else -> currency
+}
+
+fun formatNumberOnly(amount: Long, hide: Boolean = false, showSign: Boolean = false): String {
+    if (hide) return "••••••"
+    val nf = NumberFormat.getNumberInstance(Locale.US)
+    val sign = when {
+        amount < 0 -> "-"
+        showSign && amount > 0 -> "+"
+        else -> ""
+    }
+    return "$sign${nf.format(abs(amount))}"
+}
+
+fun formatCompactVnd(amount: Long): String {
+    val absVal = abs(amount)
+    val sign = if (amount < 0) "-" else ""
+    return when {
+        absVal >= 1_000_000_000 -> "${sign}${String.format(Locale.US, "%.1fB", absVal / 1_000_000_000.0)}"
+        absVal >= 1_000_000 -> "${sign}${String.format(Locale.US, "%.1fM", absVal / 1_000_000.0)}"
+        absVal >= 1_000 -> "${sign}${absVal / 1_000}k"
+        else -> "$sign$absVal"
+    }
+}
+
+/** Crisp thin-stroke outlined category glyphs (ditching generic filled Material icons). */
+fun iconForKey(key: String): ImageVector = when (key.lowercase()) {
+    "restaurant" -> Icons.Outlined.Restaurant
+    "bolt" -> Icons.Outlined.Bolt
+    "shopping_bag" -> Icons.Outlined.ShoppingBag
+    "sports_esports" -> Icons.Outlined.SportsEsports
+    "send" -> Icons.AutoMirrored.Outlined.Send
+    "phone_android" -> Icons.Outlined.PhoneAndroid
+    "card_giftcard" -> Icons.Outlined.CardGiftcard
+    "directions_car" -> Icons.Outlined.DirectionsCar
+    "home" -> Icons.Outlined.Home
+    "more_horiz" -> Icons.Outlined.MoreHoriz
+    "wifi" -> Icons.Outlined.Wifi
+    "family_restroom" -> Icons.Outlined.FamilyRestroom
+    "subscriptions" -> Icons.Outlined.Autorenew
+    "streaming" -> Icons.Outlined.Subscriptions
+    "apartment" -> Icons.Outlined.Apartment
+    "credit_score" -> Icons.Outlined.CreditScore
+    "build" -> Icons.Outlined.Build
+    "celebration" -> Icons.Outlined.Celebration
+    "face", "spa", "personal_care" -> Icons.Outlined.Spa
+    "receipt_long" -> Icons.AutoMirrored.Outlined.ReceiptLong
+    "atm", "fee" -> Icons.Outlined.LocalAtm
+    "checkroom" -> Icons.Outlined.Checkroom
+    "fitness_center" -> Icons.Outlined.FitnessCenter
+    "school" -> Icons.Outlined.School
+    "flight" -> Icons.Outlined.Flight
+    "payments" -> Icons.Outlined.Payments
+    "call_received" -> Icons.AutoMirrored.Outlined.CallReceived
+    "attach_money" -> Icons.Outlined.AttachMoney
+    "emoji_events" -> Icons.Outlined.EmojiEvents
+    "trending_up" -> Icons.AutoMirrored.Outlined.TrendingUp
+    "bank" -> Icons.Outlined.AccountBalance
+    "card" -> Icons.Outlined.CreditCard
+    "savings" -> Icons.Outlined.Savings
+    "reserve", "shield" -> Icons.Outlined.Shield
+    "term", "lock" -> Icons.Outlined.Lock
+    "transfer" -> Icons.Outlined.SwapHoriz
+    "wallet" -> Icons.Outlined.AccountBalanceWallet
+    else -> Icons.Outlined.Receipt
+}
+
+/**
+ * Signature 2D Velo brand mark.
+ * - When [useAppTheme] is false (default, used in Preferences -> App Icon picker), renders the
+ *   exact literal launcher icon palette for [iconKey].
+ * - When [useAppTheme] is true (used in the Home tab header), adapts the palette cleanly to the
+ *   active in-app Velo theme while keeping the chosen mark geometry.
+ */
+@Composable
+fun VeloBrandMark(
+    size: Dp = 28.dp,
+    iconKey: String = "wallet",
+    useAppTheme: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalVeloTheme.current
+    val isIvoryLiteral = iconKey == "wallet_ivory" || iconKey == "velo_v_ivory"
+    val bgColor = if (useAppTheme) {
+        if (theme.isDark) theme.elevatedSurface else MaterialTheme.colorScheme.surface
+    } else {
+        if (isIvoryLiteral) Color(0xFFF4EFE6) else Color(0xFF16181D)
+    }
+    val fgColor = if (useAppTheme) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        if (isIvoryLiteral) Color(0xFF17181C) else Color(0xFFF6F4EF)
+    }
+    val accentColor = if (useAppTheme) {
+        if (theme.isDark) MaterialTheme.colorScheme.primary else theme.incomeColor
+    } else {
+        if (isIvoryLiteral) Color(0xFF1F8A5B) else Color(0xFF2BB67D)
+    }
+    val borderColor = if (useAppTheme) {
+        theme.hairline
+    } else if (isIvoryLiteral) {
+        Color(0xFFD6CEC2)
+    } else {
+        null
+    }
+    val shape = RoundedCornerShape(size * 0.28f)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(bgColor)
+            .then(
+                if (borderColor != null) Modifier.border(0.75.dp, borderColor, shape)
+                else Modifier
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(size)) {
+            val w = this.size.width
+            val h = this.size.height
+            val s = w / 108f // 108-unit adaptive icon coordinate space
+            when (iconKey) {
+                "velo_v", "velo_v_ivory" -> {
+                    // Ascending emerald wing
+                    val rightWing = Path().apply {
+                        moveTo(54.5f * s, 80f * s)
+                        lineTo(82f * s, 28f * s)
+                        lineTo(68f * s, 28f * s)
+                        lineTo(48f * s, 63f * s)
+                        close()
+                    }
+                    drawPath(rightWing, color = accentColor)
+                    // Descending primary wing
+                    val leftWing = Path().apply {
+                        moveTo(26f * s, 28f * s)
+                        lineTo(52.5f * s, 80f * s)
+                        lineTo(61f * s, 68f * s)
+                        lineTo(41f * s, 28f * s)
+                        close()
+                    }
+                    drawPath(leftWing, color = fgColor)
+                }
+                "velo_2d" -> {
+                    val stroke = (7.4f * s).coerceAtLeast(1.8f)
+                    val r = 26f * s
+                    val topLeft = Offset(54f * s - r, 54f * s - r)
+                    val arcSize = Size(r * 2f, r * 2f)
+                    drawArc(
+                        color = fgColor,
+                        startAngle = 178f,
+                        sweepAngle = 148f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = fgColor.copy(alpha = 0.58f),
+                        startAngle = -2f,
+                        sweepAngle = 148f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                    drawCircle(
+                        color = fgColor,
+                        radius = 5.4f * s,
+                        center = Offset(54f * s, 54f * s)
+                    )
+                }
+                else -> {
+                    // Minimal Wallet ("wallet" & "wallet_ivory") — optically centered
+                    val bodyStroke = (6.0f * s).coerceAtLeast(1.6f)
+                    val bodyLeft = 23f * s
+                    val bodyTop = 32f * s
+                    val bodyW = 58f * s
+                    val bodyH = 44f * s
+                    val bodyR = 10.5f * s
+                    drawRoundRect(
+                        color = fgColor,
+                        topLeft = Offset(bodyLeft, bodyTop),
+                        size = Size(bodyW, bodyH),
+                        cornerRadius = CornerRadius(bodyR, bodyR),
+                        style = Stroke(width = bodyStroke)
+                    )
+                    // Subtle card-slot seam
+                    drawLine(
+                        color = fgColor.copy(alpha = 0.28f),
+                        start = Offset(26f * s, 44f * s),
+                        end = Offset(78f * s, 44f * s),
+                        strokeWidth = (4.0f * s).coerceAtLeast(1.1f),
+                        cap = StrokeCap.Round
+                    )
+                    // Emerald clasp pill
+                    val claspLeft = 58f * s
+                    val claspTop = 50.5f * s
+                    val claspW = 26f * s
+                    val claspH = 16f * s
+                    val claspR = claspH / 2f
+                    drawRoundRect(
+                        color = bgColor,
+                        topLeft = Offset(claspLeft, claspTop),
+                        size = Size(claspW, claspH),
+                        cornerRadius = CornerRadius(claspR, claspR)
+                    )
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(claspLeft, claspTop),
+                        size = Size(claspW, claspH),
+                        cornerRadius = CornerRadius(claspR, claspR),
+                        style = Stroke(width = (5.4f * s).coerceAtLeast(1.4f))
+                    )
+                    drawCircle(
+                        color = accentColor,
+                        radius = (2.9f * s).coerceAtLeast(1.0f),
+                        center = Offset(66.5f * s, claspTop + claspH / 2f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Displays formatted currency with subdued, optically scaled currency symbol. */
+@Composable
+fun VeloMoneyText(
+    amount: Long,
+    currency: String = "VND",
+    hide: Boolean = false,
+    showSign: Boolean = false,
+    style: TextStyle = MaterialTheme.typography.bodyLarge,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    symbolAlpha: Float = 0.62f,
+    modifier: Modifier = Modifier
+) {
+    if (hide) {
+        Text(
+            text = "••••••",
+            style = style,
+            color = color,
+            maxLines = 1,
+            modifier = modifier
+        )
+        return
+    }
+    val num = formatNumberOnly(amount, hide = false, showSign = showSign)
+    val sym = currencySymbol(currency)
+    val isPrefix = currency.uppercase() in listOf("USD", "EUR", "JPY")
+    val symSize = (style.fontSize.value * 0.78f).sp
+    val annotated = buildAnnotatedString {
+        if (isPrefix) {
+            withStyle(SpanStyle(fontSize = symSize, fontWeight = FontWeight.Normal, color = color.copy(alpha = symbolAlpha))) {
+                append(sym)
+            }
+            append(num)
+        } else {
+            append(num)
+            withStyle(SpanStyle(fontSize = symSize, fontWeight = FontWeight.Normal, color = color.copy(alpha = symbolAlpha))) {
+                append(" $sym")
+            }
+        }
+    }
+    Text(
+        text = annotated,
+        style = style,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
+
+/** Quiet-luxury container with top-edge specular rim on dark & soft elevation on light. */
+@Composable
+fun VeloCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 20.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val theme = LocalVeloTheme.current
+    val shape = RoundedCornerShape(cornerRadius)
+    if (theme.isDark) {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            theme.elevatedSurface.copy(alpha = 0.48f),
+                            MaterialTheme.colorScheme.surface
+                        )
+                    )
+                )
+                .border(
+                    width = 0.75.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(theme.specularTop, theme.specularBottom)
+                    ),
+                    shape = shape
+                ),
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = shape
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .border(0.75.dp, theme.hairline, shape),
+            color = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = shape,
+            shadowElevation = 0.dp
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+/** Tactile borderless tonal action button replacing heavy Material3 OutlinedButtons. */
+@Composable
+fun VeloTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accent: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    content: @Composable RowScope.() -> Unit
+) {
+    val theme = LocalVeloTheme.current
+    val shape = RoundedCornerShape(12.dp)
+    val bg = when {
+        !enabled -> theme.recessedSurface
+        accent -> MaterialTheme.colorScheme.primaryContainer
+        else -> theme.elevatedSurface
+    }
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        accent -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .then(
+                if (theme.isDark && enabled) {
+                    Modifier.border(
+                        0.75.dp,
+                        Brush.verticalGradient(listOf(theme.specularTop, theme.specularBottom)),
+                        shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        color = bg,
+        contentColor = fg,
+        shape = shape
+    ) {
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
+}
+
+@Composable
+fun VeloHairline(insetStart: Dp = 0.dp) {
+    val theme = LocalVeloTheme.current
+    HorizontalDivider(
+        modifier = Modifier.padding(start = insetStart),
+        thickness = 0.6.dp,
+        color = theme.hairline.copy(alpha = 0.82f)
+    )
+}
+
+@Composable
+fun VeloVerticalHairline(height: Dp = 24.dp) {
+    val theme = LocalVeloTheme.current
+    Box(
+        modifier = Modifier
+            .width(0.75.dp)
+            .height(height)
+            .background(theme.hairline.copy(alpha = 0.85f))
+    )
+}
+
+/** Custom spring-animated capsule progress bar with optional cycle-elapsed tick marker. */
+@Composable
+fun VeloProgressBar(
+    progress: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+    height: Dp = 4.dp,
+    trackColor: Color = LocalVeloTheme.current.hairline,
+    markerProgress: Float? = null
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "bar_progress"
+    )
+    val markerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+    if (markerProgress == null) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+                .clip(CircleShape)
+                .background(trackColor)
+        ) {
+            if (animatedProgress > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedProgress)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(color.copy(alpha = 0.78f), color)
+                            )
+                        )
+                )
+            }
+        }
+    } else {
+        val clampedMarker = markerProgress.coerceIn(0.02f, 0.98f)
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height + 6.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .clip(CircleShape)
+                    .background(trackColor)
+            ) {
+                if (animatedProgress > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedProgress)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(color.copy(alpha = 0.78f), color)
+                                )
+                            )
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .offset(x = (maxWidth * clampedMarker) - 1.dp)
+                    .width(2.dp)
+                    .height(height + 5.dp)
+                    .clip(CircleShape)
+                    .background(markerColor)
+            )
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (actionLabel != null && onAction != null) {
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+/** Spring-gliding borderless recessed segmented control with specular thumb. */
+@Composable
+fun VeloSegmentedControl(
+    options: List<Pair<String, String>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalVeloTheme.current
+    val haptic = LocalHapticFeedback.current
+    val selectedIndex = options.indexOfFirst { it.first == selectedKey }.coerceAtLeast(0)
+    val thumbShape = RoundedCornerShape(10.dp)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(theme.recessedSurface)
+            .padding(3.dp)
+    ) {
+        val segmentWidth = maxWidth / options.size.coerceAtLeast(1)
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
+            label = "seg_slide"
+        )
+
+        // Gliding active pill (specular rim on dark, crisp white on light — zero double border)
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(thumbShape)
+                .background(if (theme.isDark) theme.elevatedSurface else MaterialTheme.colorScheme.surface)
+                .then(
+                    if (theme.isDark) {
+                        Modifier.border(
+                            0.75.dp,
+                            Brush.verticalGradient(listOf(theme.specularTop, Color.Transparent)),
+                            thumbShape
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
+        )
+
+        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            options.forEach { (key, label) ->
+                val selected = key == selectedKey
+                val txtColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "seg_txt"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(key)
+                                }
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = txtColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Refined dark-obsidian badge with muted-mineral tint & crisp thin-stroke outlined icon. */
+@Composable
+fun CategoryBadge(
+    iconKey: String,
+    colorHex: Long,
+    size: Dp = 40.dp
+) {
+    val theme = LocalVeloTheme.current
+    val rawTint = Color(colorHex)
+    val mineralTint = if (theme.isDark) {
+        lerp(rawTint, Color(0xFFE4E4EC), 0.34f)
+    } else {
+        lerp(rawTint, Color(0xFF1C1C20), 0.24f)
+    }
+    val shape = RoundedCornerShape(11.dp)
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(shape)
+            .background(if (theme.isDark) theme.elevatedSurface else theme.recessedSurface)
+            .background(rawTint.copy(alpha = if (theme.isDark) 0.09f else 0.08f))
+            .border(
+                0.6.dp,
+                if (theme.isDark) Brush.verticalGradient(listOf(mineralTint.copy(alpha = 0.20f), Color.Transparent))
+                else Brush.verticalGradient(listOf(mineralTint.copy(alpha = 0.18f), mineralTint.copy(alpha = 0.08f))),
+                shape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = iconForKey(iconKey),
+            contentDescription = null,
+            tint = mineralTint,
+            modifier = Modifier.size(size * 0.48f)
+        )
+    }
+}
+
+@Immutable
+data class DonutSlice(
+    val label: String,
+    val value: Long,
+    val color: Color
+)
+
+/** Interactive Donut Chart: razor-sharp Butt-cap arcs with crisp 2.2° gaps (no overlapping bulge). */
+@Composable
+fun DonutChart(
+    slices: List<DonutSlice>,
+    selectedIndex: Int?,
+    onSelectSlice: (Int?) -> Unit,
+    centerTitle: String,
+    centerSubtitle: String,
+    modifier: Modifier = Modifier,
+    strokeWidth: Dp = 13.dp
+) {
+    val haptic = LocalHapticFeedback.current
+    val total = slices.sumOf { it.value }.coerceAtLeast(1L)
+
+    Box(
+        modifier = modifier.size(204.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(204.dp)
+                .pointerInput(slices, selectedIndex) {
+                    detectTapGestures { offset ->
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val dx = offset.x - cx
+                        val dy = offset.y - cy
+                        val dist = hypot(dx, dy)
+                        if (dist < size.width * 0.24f) {
+                            onSelectSlice(null)
+                            return@detectTapGestures
+                        }
+                        var angle = (atan2(dy, dx) * 180.0 / PI).toFloat() + 90f
+                        if (angle < 0f) angle += 360f
+                        var acc = 0f
+                        slices.forEachIndexed { idx, s ->
+                            val sweep = (s.value.toFloat() / total.toFloat()) * 360f
+                            if (angle in acc..(acc + sweep)) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectSlice(if (selectedIndex == idx) null else idx)
+                                return@detectTapGestures
+                            }
+                            acc += sweep
+                        }
+                    }
+                }
+        ) {
+            val baseStrokePx = strokeWidth.toPx()
+            val inset = baseStrokePx + 12f
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            val topLeft = Offset(inset, inset)
+
+            if (slices.isEmpty() || slices.sumOf { it.value } == 0L) {
+                drawArc(
+                    color = Color.Gray.copy(alpha = 0.14f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = baseStrokePx, cap = StrokeCap.Butt)
+                )
+            } else {
+                var startAngle = -90f
+                val gapDeg = if (slices.size > 1) 2.2f else 0f
+                slices.forEachIndexed { idx, slice ->
+                    val sweep = (slice.value.toFloat() / total.toFloat()) * 360f
+                    val isSelected = selectedIndex == idx
+                    val alpha = if (selectedIndex == null || isSelected) 1f else 0.24f
+                    val w = if (isSelected) baseStrokePx * 1.32f else baseStrokePx
+                    if (sweep > 1.2f) {
+                        val drawSweep = (sweep - gapDeg).coerceAtLeast(1.2f)
+                        drawArc(
+                            color = slice.color.copy(alpha = alpha),
+                            startAngle = startAngle + gapDeg / 2f,
+                            sweepAngle = drawSweep,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = w, cap = StrokeCap.Butt)
+                        )
+                    }
+                    startAngle += sweep
+                }
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = centerSubtitle.uppercase(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = centerTitle,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.5).sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Immutable
+data class MonthlyBarPoint(
+    val label: String,
+    val income: Long,
+    val expense: Long
+)
+
+/** Interactive Bar Chart with subtle vertical gradients, anchored baseline & quiet scale hint. */
+@Composable
+fun CashflowBarChart(
+    points: List<MonthlyBarPoint>,
+    selectedIndex: Int?,
+    onSelectIndex: (Int?) -> Unit,
+    incomeColor: Color,
+    expenseColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val maxVal = points.maxOfOrNull { maxOf(it.income, it.expense) }?.coerceAtLeast(1L) ?: 1L
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(incomeColor))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Inflow", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(expenseColor))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Outflow", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f))
+                }
+            }
+            Text(
+                text = "Peak ${formatCompactVnd(maxVal)}",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+                .pointerInput(points, selectedIndex) {
+                    detectTapGestures { offset ->
+                        if (points.isEmpty()) return@detectTapGestures
+                        val idx = ((offset.x / size.width) * points.size).toInt().coerceIn(0, points.lastIndex)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectIndex(if (selectedIndex == idx) null else idx)
+                    }
+                }
+        ) {
+            if (points.isEmpty()) return@Canvas
+            val count = points.size
+            val groupW = size.width / count
+            val barW = (groupW * 0.23f).coerceAtMost(24f)
+            val gap = 6f
+            val chartH = size.height - 2f
+
+            // Quiet dashed mid-line + crisp baseline rule
+            drawLine(
+                color = Color.Gray.copy(alpha = 0.12f),
+                start = Offset(0f, chartH * 0.5f),
+                end = Offset(size.width, chartH * 0.5f),
+                strokeWidth = 1f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+            )
+            drawLine(
+                color = Color.Gray.copy(alpha = 0.22f),
+                start = Offset(0f, chartH),
+                end = Offset(size.width, chartH),
+                strokeWidth = 1f
+            )
+
+            points.forEachIndexed { idx, p ->
+                val centerX = groupW * idx + groupW / 2f
+                val isSelected = selectedIndex == idx
+                val alpha = if (selectedIndex == null || isSelected) 1f else 0.26f
+
+                if (isSelected) {
+                    drawRoundRect(
+                        color = Color.Gray.copy(alpha = 0.10f),
+                        topLeft = Offset(groupW * idx + 4f, 0f),
+                        size = Size(groupW - 8f, chartH),
+                        cornerRadius = CornerRadius(12f, 12f)
+                    )
+                }
+
+                val rawIncH = (p.income.toFloat() / maxVal.toFloat()) * (chartH - 4f)
+                val rawExpH = (p.expense.toFloat() / maxVal.toFloat()) * (chartH - 4f)
+                val incH = if (p.income > 0L) rawIncH.coerceAtLeast(8f) else 0f
+                val expH = if (p.expense > 0L) rawExpH.coerceAtLeast(8f) else 0f
+                if (incH > 0f) {
+                    val topY = chartH - incH
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(incomeColor.copy(alpha = alpha), incomeColor.copy(alpha = alpha * 0.52f)),
+                            startY = topY,
+                            endY = chartH
+                        ),
+                        topLeft = Offset(centerX - barW - gap / 2f, topY),
+                        size = Size(barW, incH),
+                        cornerRadius = CornerRadius(7f, 7f)
+                    )
+                }
+                if (expH > 0f) {
+                    val topY = chartH - expH
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(expenseColor.copy(alpha = alpha), expenseColor.copy(alpha = alpha * 0.52f)),
+                            startY = topY,
+                            endY = chartH
+                        ),
+                        topLeft = Offset(centerX + gap / 2f, topY),
+                        size = Size(barW, expH),
+                        cornerRadius = CornerRadius(7f, 7f)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            points.forEachIndexed { idx, p ->
+                val active = selectedIndex == idx
+                Text(
+                    text = p.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Immutable
+data class LineChartPoint(
+    val label: String,
+    val value: Long
+)
+
+/** Interactive Scrubbable Bezier Line Chart with crosshair + haptic ticks. */
+@Composable
+fun TrendLineChart(
+    points: List<LineChartPoint>,
+    selectedIndex: Int?,
+    onSelectIndex: (Int?) -> Unit,
+    lineColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp)
+                .pointerInput(points) {
+                    detectTapGestures { offset ->
+                        if (points.size < 2) return@detectTapGestures
+                        val idx = ((offset.x / size.width) * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectIndex(idx)
+                    }
+                }
+                .pointerInput(points) {
+                    var lastIdx = -1
+                    detectHorizontalDragGestures(
+                        onDragEnd = { lastIdx = -1 }
+                    ) { change, _ ->
+                        if (points.size < 2) return@detectHorizontalDragGestures
+                        val idx = ((change.position.x / size.width) * (points.size - 1)).roundToInt().coerceIn(0, points.lastIndex)
+                        if (idx != lastIdx) {
+                            lastIdx = idx
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectIndex(idx)
+                        }
+                    }
+                }
+        ) {
+            if (points.size < 2) return@Canvas
+            val minV = points.minOf { it.value }.toFloat()
+            val maxV = points.maxOf { it.value }.toFloat()
+            val range = (maxV - minV).takeIf { it > 1f } ?: 1f
+            val padY = 18f
+            val usableH = size.height - padY * 2
+            val stepX = size.width / (points.size - 1)
+
+            val coords = points.mapIndexed { idx, pt ->
+                val x = idx * stepX
+                val y = padY + usableH - ((pt.value - minV) / range) * usableH
+                Offset(x, y)
+            }
+
+            val strokePath = Path().apply {
+                moveTo(coords.first().x, coords.first().y)
+                for (i in 0 until coords.lastIndex) {
+                    val p0 = coords[i]
+                    val p1 = coords[i + 1]
+                    val midX = (p0.x + p1.x) / 2f
+                    cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                }
+            }
+
+            val fillPath = Path().apply {
+                addPath(strokePath)
+                lineTo(coords.last().x, size.height)
+                lineTo(coords.first().x, size.height)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(lineColor.copy(alpha = 0.18f), Color.Transparent)
+                )
+            )
+            // Soft luminous ambient halo behind curve
+            drawPath(
+                path = strokePath,
+                color = lineColor.copy(alpha = 0.15f),
+                style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            drawPath(
+                path = strokePath,
+                color = lineColor,
+                style = Stroke(width = 3.2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+
+            val activeIdx = (selectedIndex ?: coords.lastIndex).coerceIn(0, coords.lastIndex)
+            val focusPt = coords[activeIdx]
+            drawLine(
+                color = lineColor.copy(alpha = 0.35f),
+                start = Offset(focusPt.x, 4f),
+                end = Offset(focusPt.x, size.height),
+                strokeWidth = 1.5f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+            )
+            drawCircle(color = lineColor.copy(alpha = 0.25f), radius = 14f, center = focusPt)
+            drawCircle(color = lineColor, radius = 5.5f, center = focusPt)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            val activeIdx = selectedIndex ?: points.lastIndex
+            points.forEachIndexed { idx, pt ->
+                Text(
+                    text = pt.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (idx == activeIdx) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (idx == activeIdx) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+fun evalSimpleMath(expr: String): Long {
+    val clean = expr.replace("×", "*").replace("÷", "/").replace(",", "").trim()
+    if (clean.isBlank()) return 0L
+    return runCatching {
+        val nums = mutableListOf<Double>()
+        val ops = mutableListOf<Char>()
+        var i = 0
+        while (i < clean.length) {
+            val ch = clean[i]
+            if (ch.isDigit() || ch == '.') {
+                val start = i
+                while (i < clean.length && (clean[i].isDigit() || clean[i] == '.')) i++
+                nums.add(clean.substring(start, i).toDouble())
+            } else if (ch in listOf('+', '-', '*', '/')) {
+                ops.add(ch)
+                i++
+            } else {
+                i++
+            }
+        }
+        if (nums.isEmpty()) return 0L
+        var idx = 0
+        while (idx < ops.size && idx + 1 < nums.size) {
+            when (ops[idx]) {
+                '*' -> {
+                    nums[idx] = nums[idx] * nums[idx + 1]
+                    nums.removeAt(idx + 1)
+                    ops.removeAt(idx)
+                }
+                '/' -> {
+                    nums[idx] = if (nums[idx + 1] != 0.0) nums[idx] / nums[idx + 1] else nums[idx]
+                    nums.removeAt(idx + 1)
+                    ops.removeAt(idx)
+                }
+                else -> idx++
+            }
+        }
+        var res = nums[0]
+        for (j in ops.indices) {
+            if (j + 1 >= nums.size) break
+            res = if (ops[j] == '+') res + nums[j + 1] else res - nums[j + 1]
+        }
+        if (!res.isFinite()) return 0L
+        res.roundToLong().coerceIn(0L, 999_999_999_999L)
+    }.getOrDefault(0L)
+}
+
+/** Minimalist borderless tactile calculator keypad with press-scale physics & haptics. */
+@Composable
+fun CalculatorNumpad(
+    expression: String,
+    onExpressionChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalVeloTheme.current
+    val haptic = LocalHapticFeedback.current
+    val rows = listOf(
+        listOf("7", "8", "9", "÷"),
+        listOf("4", "5", "6", "×"),
+        listOf("1", "2", "3", "-"),
+        listOf("000", "0", "DEL", "+")
+    )
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        rows.forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                row.forEach { key ->
+                    val isOp = key in listOf("+", "-", "×", "÷")
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed) 0.90f else 1f,
+                        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+                        label = "key_scale"
+                    )
+                    val keyBg = when {
+                        pressed -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)
+                        isOp -> theme.elevatedSurface
+                        else -> Color.Transparent
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(keyBg)
+                            .then(
+                                if (isOp && theme.isDark) {
+                                    Modifier.border(
+                                        0.75.dp,
+                                        Brush.verticalGradient(listOf(theme.specularTop, theme.specularBottom)),
+                                        RoundedCornerShape(14.dp)
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                when (key) {
+                                    "DEL" -> if (expression.isNotEmpty()) onExpressionChange(expression.dropLast(1))
+                                    "+", "-", "×", "÷" -> {
+                                        if (expression.isNotEmpty() && expression.last() !in listOf('+', '-', '×', '÷')) {
+                                            onExpressionChange(expression + key)
+                                        }
+                                    }
+                                    else -> {
+                                        val currentOperand = expression.takeLastWhile { it.isDigit() }
+                                        val nextOperand = currentOperand + key
+                                        if (nextOperand.length <= 12 && expression.length + key.length <= 36) {
+                                            onExpressionChange(expression + key)
+                                        }
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when (key) {
+                            "DEL" -> Icon(
+                                Icons.AutoMirrored.Rounded.Backspace,
+                                contentDescription = "Backspace",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            else -> Text(
+                                text = key,
+                                fontSize = if (key == "000") 15.sp else 21.sp,
+                                fontWeight = if (isOp) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isOp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

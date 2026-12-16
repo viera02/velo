@@ -1,0 +1,1609 @@
+package com.velo.spend.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.PieChartOutline
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.model.WalletEntity
+import com.velo.spend.ui.components.CategoryBadge
+import com.velo.spend.ui.components.SectionHeader
+import com.velo.spend.ui.components.VeloBrandMark
+import com.velo.spend.ui.components.VeloCard
+import com.velo.spend.ui.components.VeloHairline
+import com.velo.spend.ui.components.VeloMoneyText
+import com.velo.spend.ui.components.VeloProgressBar
+import com.velo.spend.ui.components.VeloVerticalHairline
+import com.velo.spend.ui.components.formatCompactVnd
+import com.velo.spend.ui.components.formatMoney
+import com.velo.spend.ui.components.formatNumberOnly
+import com.velo.spend.ui.theme.LocalVeloTheme
+import com.velo.spend.ui.viewmodel.VeloUiState
+import com.velo.spend.ui.viewmodel.WalletWithBalance
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DashboardScreen(
+    state: VeloUiState,
+    onToggleHide: () -> Unit,
+    onToggleSpendableHero: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenInbox: () -> Unit,
+    onOpenTransactions: () -> Unit,
+    onInspectCategory: (String) -> Unit,
+    onOpenAnalytics: () -> Unit,
+    onOpenPlanning: () -> Unit,
+    onQuickAdd: (String) -> Unit,
+    onEditTransaction: (TransactionEntity) -> Unit,
+    onSaveWallet: (WalletEntity) -> Unit,
+    onReconcileWallet: (WalletEntity, Long, Long) -> Unit,
+    onDeleteWallet: (WalletEntity) -> Unit
+) {
+    val theme = LocalVeloTheme.current
+    val hide = state.settings.hideBalances
+    var showAddWalletDialog by remember { mutableStateOf(false) }
+    var editingWallet by remember { mutableStateOf<WalletWithBalance?>(null) }
+    val showSpendableHero = state.settings.showSpendableHero
+    val accountsRowState = rememberLazyListState()
+    val firstWalletId = state.wallets.firstOrNull()?.wallet?.id
+    LaunchedEffect(firstWalletId) {
+        if (firstWalletId != null) {
+            accountsRowState.scrollToItem(0)
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Subtle editorial ambient glow
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(270.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            theme.ambientGlow.copy(alpha = if (theme.isDark) 0.08f else 0.14f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 128.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+            // Minimal Top Bar with Bespoke Folded-Ribbon Velo Mark
+            item(key = "top_bar") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        VeloBrandMark(
+                            size = 28.dp,
+                            iconKey = state.settings.appIconKey,
+                            useAppTheme = true
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Velo",
+                            style = MaterialTheme.typography.titleLarge,
+                            letterSpacing = (-0.3).sp,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Box {
+                            IconButton(onClick = onOpenInbox) {
+                                Icon(
+                                    imageVector = if (state.pendingNotifications.isNotEmpty()) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
+                                    contentDescription = "Bank Inbox",
+                                    tint = if (state.pendingNotifications.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            if (state.pendingNotifications.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 10.dp, end = 10.dp)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(theme.expenseColor)
+                                )
+                            }
+                        }
+                        IconButton(onClick = onToggleHide) {
+                            Icon(
+                                imageVector = if (hide) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Toggle balance privacy",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Preferences",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+
+            // Editorial Open-Canvas Hero Balance + Liquidity Split + Calm Status Dot Pills
+            item(key = "hero") {
+                val hasMultiRole = state.reserveTotalVnd > 0L || state.savingsTotalVnd > 0L
+                val heroAmount = if (showSpendableHero && hasMultiRole) state.spendableTotalVnd else state.totalNetWorthVnd
+                val cycleLabel = state.currentCycleTitle.ifBlank { formatMonthTitle(state.currentMonthIso) }.uppercase()
+                val heroCaption = if (showSpendableHero && hasMultiRole) {
+                    "SPENDABLE NOW · $cycleLabel"
+                } else {
+                    "TOTAL BALANCE · $cycleLabel"
+                }
+                val spendColor = theme.incomeColor
+                val reserveColor = Color(0xFF818CF8)
+                val savingsColor = Color(0xFF94A3B8)
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = heroCaption,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (hasMultiRole) {
+                            Surface(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onToggleSpendableHero() },
+                                color = theme.recessedSurface,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = if (showSpendableHero) "Show total" else "Spendable",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(enabled = hasMultiRole) { onToggleSpendableHero() },
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Text(
+                            text = formatNumberOnly(heroAmount, hide = hide),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        if (!hide) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "₫",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                        }
+                    }
+
+                    // Proportional Liquidity Split (Spendable vs Reserve vs Savings)
+                    if (hasMultiRole && state.totalNetWorthVnd > 0L) {
+                        val spPos = state.spendableTotalVnd.coerceAtLeast(0L)
+                        val rsPos = state.reserveTotalVnd.coerceAtLeast(0L)
+                        val svPos = state.savingsTotalVnd.coerceAtLeast(0L)
+                        val denom = (spPos + rsPos + svPos).coerceAtLeast(1L).toFloat()
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.5.dp)
+                                .clip(CircleShape),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (spPos > 0L) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight((spPos / denom).coerceAtLeast(0.04f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(spendColor.copy(alpha = if (showSpendableHero) 1f else 0.85f))
+                                )
+                            }
+                            if (rsPos > 0L) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight((rsPos / denom).coerceAtLeast(0.04f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(reserveColor.copy(alpha = if (showSpendableHero) 0.32f else 0.78f))
+                                )
+                            }
+                            if (svPos > 0L) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight((svPos / denom).coerceAtLeast(0.04f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(savingsColor.copy(alpha = if (showSpendableHero) 0.28f else 0.72f))
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LiquidityDotItem(
+                                color = spendColor,
+                                label = if (hide) "•••• spendable" else "${formatCompactVnd(state.spendableTotalVnd)} spendable",
+                                emphasized = showSpendableHero
+                            )
+                            if (state.reserveTotalVnd != 0L) {
+                                LiquidityDotItem(
+                                    color = reserveColor,
+                                    label = if (hide) "•••• reserve" else "${formatCompactVnd(state.reserveTotalVnd)} reserve",
+                                    emphasized = false
+                                )
+                            }
+                            if (state.savingsTotalVnd != 0L) {
+                                LiquidityDotItem(
+                                    color = savingsColor,
+                                    label = if (hide) "•••• savings" else "${formatCompactVnd(state.savingsTotalVnd)} savings",
+                                    emphasized = false
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = theme.elevatedSurface.copy(alpha = if (theme.isDark) 0.9f else 1f),
+                            shape = CircleShape
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (state.monthNet >= 0) theme.incomeColor else theme.expenseColor)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (hide) "•••• this cycle" else {
+                                        val unit = if (state.settings.paydayCycleEnabled) "this cycle" else "this month"
+                                        "${formatCompactVnd(state.monthNet)} $unit"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+                                )
+                            }
+                        }
+                        state.safeToSpendDaily?.let { daily ->
+                            val cashPerDay = (state.freeToSpendVnd / state.daysLeftInMonth.coerceAtLeast(1)).coerceAtLeast(0L)
+                            val showCashFallback = daily <= 0L && cashPerDay > 0L
+                            val pillText = when {
+                                hide -> "Safe ••••/day"
+                                showCashFallback -> "Cash ${formatCompactVnd(cashPerDay)}/day · ${state.daysLeftInMonth}d"
+                                else -> "Safe ${formatCompactVnd(daily)}/day · ${state.daysLeftInMonth}d"
+                            }
+                            Surface(
+                                color = theme.elevatedSurface.copy(alpha = if (theme.isDark) 0.9f else 1f),
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = pillText,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                        if (state.upcomingBillsTotalVnd > 0L) {
+                            Surface(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onOpenPlanning() },
+                                color = theme.elevatedSurface.copy(alpha = if (theme.isDark) 0.9f else 1f),
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = if (hide) {
+                                        "${state.upcomingBillsInCycle.size} bill(s) due"
+                                    } else {
+                                        "Bills ${formatCompactVnd(state.upcomingBillsTotalVnd)} · Free ${formatCompactVnd(state.freeToSpendVnd)}"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                        state.maturingSoonWallet?.let { mat ->
+                            Surface(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { editingWallet = mat },
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = CircleShape
+                            ) {
+                                Text(
+                                    text = "${mat.wallet.name}: ${formatMaturityCountdown(mat.wallet.maturityDateIso)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(22.dp))
+            }
+
+            // Machined Squircle Quick Action Orbs
+            item(key = "actions") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    QuickActionOrb(
+                        icon = Icons.Rounded.ArrowUpward,
+                        label = "Spend",
+                        tint = theme.expenseColor,
+                        onClick = { onQuickAdd("expense") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionOrb(
+                        icon = Icons.Rounded.ArrowDownward,
+                        label = "Income",
+                        tint = theme.incomeColor,
+                        onClick = { onQuickAdd("income") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionOrb(
+                        icon = Icons.Rounded.SwapHoriz,
+                        label = "Transfer",
+                        tint = theme.transferColor,
+                        onClick = { onQuickAdd("transfer") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    QuickActionOrb(
+                        icon = Icons.Rounded.PieChartOutline,
+                        label = "Budgets",
+                        tint = MaterialTheme.colorScheme.primary,
+                        iconSize = 19.dp,
+                        onClick = onOpenPlanning,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(22.dp))
+            }
+
+            // Monthly Cashflow Instrument Strip + Pace Caption
+            item(key = "cashflow_strip") {
+                VeloCard {
+                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("INFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (hide) "••••" else formatCompactVnd(state.monthIncome),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = theme.incomeColor
+                                )
+                            }
+                            VeloVerticalHairline(height = 26.dp)
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("OUTFLOW", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (hide) "••••" else formatCompactVnd(state.monthExpense),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = theme.expenseColor
+                                )
+                            }
+                            VeloVerticalHairline(height = 26.dp)
+                            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("3M AVG", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (hide) "••••" else formatCompactVnd(state.prev3AvgExpense),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        if (state.paceTargetVnd > 0L) {
+                            Spacer(Modifier.height(14.dp))
+                            val spentForPace = state.monthBudgetedExpense
+                            val targetForPace = state.paceTargetVnd
+                            val rawRatio = spentForPace.toFloat() / targetForPace.toFloat()
+                            val barRatio = rawRatio.coerceIn(0f, 1f)
+                            val pacePct = (rawRatio * 100f).toInt()
+                            val elapsed = state.cycleElapsedFraction
+                            val isOver = rawRatio > 1.0f
+                            val isFast = !isOver && rawRatio > elapsed + 0.10f
+                            val amberColor = if (theme.isDark) Color(0xFFE5A93B) else Color(0xFFC27A14)
+                            val paceColor = when {
+                                isOver -> theme.expenseColor
+                                isFast -> amberColor
+                                else -> theme.incomeColor
+                            }
+                            val statusWord = when {
+                                isOver -> "Over"
+                                isFast -> "Fast"
+                                else -> "On pace"
+                            }
+                            val targetLabel = if (state.paceUsingBudget) formatCompactVnd(targetForPace) else "3M avg"
+                            val excludedSummary = when {
+                                state.excludedBudgetCategories.isEmpty() -> null
+                                state.excludedBudgetCategories.size == 1 -> {
+                                    val catName = state.excludedBudgetCategories.first()
+                                    if (state.monthExcludedExpense > 0L) {
+                                        if (hide) "excl. $catName" else "excl. $catName (${formatCompactVnd(state.monthExcludedExpense)})"
+                                    } else {
+                                        "excl. $catName"
+                                    }
+                                }
+                                else -> {
+                                    val n = state.excludedBudgetCategories.size
+                                    if (state.monthExcludedExpense > 0L) {
+                                        if (hide) "excl. $n fixed" else "excl. $n fixed (${formatCompactVnd(state.monthExcludedExpense)})"
+                                    } else {
+                                        "excl. $n fixed"
+                                    }
+                                }
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOpenPlanning() }
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = if (state.paceUsingBudget) "SPENDING PACE" else "MONTHLY PACE",
+                                        fontSize = 9.5.sp,
+                                        letterSpacing = 0.8.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                    )
+                                    Text(
+                                        text = if (hide) "••% · $statusWord" else "$pacePct% of $targetLabel · $statusWord",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = paceColor
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                VeloProgressBar(
+                                    progress = barRatio,
+                                    color = paceColor,
+                                    height = 4.dp,
+                                    markerProgress = elapsed
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = excludedSummary ?: (
+                                            if (hide) "Tap to edit budget"
+                                            else "${formatCompactVnd(spentForPace)} of ${formatCompactVnd(targetForPace)}"
+                                            ),
+                                        fontSize = 10.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Text(
+                                        text = "Day ${state.cycleDayIndex}/${state.cycleTotalDays}",
+                                        fontSize = 10.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(26.dp))
+            }
+
+            // Pending Bank Auto-Capture Banner (1-tap straight to Bank Inbox Sheet!)
+            if (state.pendingNotifications.isNotEmpty()) {
+                item(key = "pending_banner") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onOpenInbox() },
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${state.pendingNotifications.size} bank alert(s) waiting",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "Tap to pick account, category & approve",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
+            }
+
+            // Physical-Presence Fintech Accounts Carousel
+            item(key = "accounts") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "Accounts",
+                        actionLabel = "+ Add",
+                        onAction = { showAddWalletDialog = true }
+                    )
+                    LazyRow(
+                        state = accountsRowState,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(state.wallets, key = { it.wallet.id }) { wb ->
+                            val cardShape = RoundedCornerShape(20.dp)
+                            val tint = Color(wb.wallet.colorHex)
+                            val roleTag = when (wb.wallet.role.lowercase()) {
+                                "reserve" -> "RESERVE · ${wb.wallet.type.uppercase()}"
+                                "savings" -> if (wb.wallet.maturityDateIso.isNotBlank()) "TERM SAVINGS" else "SAVINGS · ${wb.wallet.type.uppercase()}"
+                                else -> "SPENDING · ${wb.wallet.type.uppercase()}"
+                            }
+                            val metaCaption = buildWalletCardMeta(wb.wallet)
+                            Surface(
+                                modifier = Modifier
+                                    .width(218.dp)
+                                    .height(126.dp)
+                                    .clip(cardShape)
+                                    .then(
+                                        if (theme.isDark) {
+                                            Modifier.border(
+                                                0.75.dp,
+                                                Brush.verticalGradient(listOf(theme.specularTop, theme.specularBottom)),
+                                                cardShape
+                                            )
+                                        } else {
+                                            Modifier.border(0.75.dp, theme.hairline, cardShape)
+                                        }
+                                    )
+                                    .clickable { editingWallet = wb },
+                                color = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                shape = cardShape,
+                                shadowElevation = 0.dp
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(
+                                                    tint.copy(alpha = if (theme.isDark) 0.13f else 0.06f),
+                                                    Color.Transparent
+                                                ),
+                                                center = androidx.compose.ui.geometry.Offset(48f, 36f),
+                                                radius = 240f
+                                            )
+                                        )
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CategoryBadge(iconKey = wb.wallet.iconKey, colorHex = wb.wallet.colorHex, size = 34.dp)
+                                            Spacer(Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f).padding(end = 2.dp)) {
+                                                Text(
+                                                    wb.wallet.name,
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    roleTag,
+                                                    fontSize = 9.5.sp,
+                                                    letterSpacing = 0.75.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        Column {
+                                            VeloMoneyText(
+                                                amount = wb.balance,
+                                                currency = wb.wallet.currency,
+                                                hide = hide,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                text = metaCaption,
+                                                fontSize = 10.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        item(key = "add_wallet_ghost") {
+                            val ghostShape = RoundedCornerShape(20.dp)
+                            Surface(
+                                modifier = Modifier
+                                    .width(152.dp)
+                                    .height(126.dp)
+                                    .clip(ghostShape)
+                                    .border(0.5.dp, theme.hairline.copy(alpha = 0.7f), ghostShape)
+                                    .clickable { showAddWalletDialog = true },
+                                color = theme.recessedSurface,
+                                shape = ghostShape
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Add,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Add Account",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "Cash · Bank · Term",
+                                            fontSize = 10.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+            }
+
+            // Top Spending Unified Card with % Share
+            if (state.topMonthCategories.isNotEmpty()) {
+                item(key = "top_spending") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = "Top Spending",
+                            actionLabel = "Analytics",
+                            onAction = onOpenAnalytics
+                        )
+                        VeloCard {
+                            state.topMonthCategories.forEachIndexed { idx, stat ->
+                                val cat = state.categoriesByName[stat.categoryName]
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onInspectCategory(stat.categoryName) }
+                                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    CategoryBadge(
+                                        iconKey = cat?.iconKey ?: "category",
+                                        colorHex = cat?.colorHex ?: 0xFF64748B,
+                                        size = 36.dp
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = stat.categoryName,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                text = "${(stat.share * 100f).roundToInt()}%",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            VeloMoneyText(
+                                                amount = stat.amount,
+                                                currency = "VND",
+                                                hide = hide,
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Spacer(Modifier.height(7.dp))
+                                        VeloProgressBar(
+                                            progress = stat.share,
+                                            color = Color(cat?.colorHex ?: 0xFFE2C285),
+                                            height = 3.5.dp
+                                        )
+                                    }
+                                }
+                                if (idx < state.topMonthCategories.lastIndex) {
+                                    VeloHairline(insetStart = 64.dp)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(28.dp))
+                }
+            }
+
+            // Recent Activity Unified Grouped Card
+            item(key = "recent_activity") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionHeader(
+                        title = "Recent Activity",
+                        actionLabel = "View all",
+                        onAction = onOpenTransactions
+                    )
+                    VeloCard {
+                        if (state.recentTransactions.isEmpty()) {
+                            Text(
+                                text = "No transactions yet. Tap + below to log your first entry.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(20.dp)
+                            )
+                        }
+                        state.recentTransactions.forEachIndexed { idx, tx ->
+                            val cat = state.categoriesByName[tx.categoryName]
+                            val fromName = state.walletsById[tx.walletId]?.name
+                            val toName = tx.toWalletId?.let { state.walletsById[it]?.name }
+                            val accountLabel = if (tx.type == "transfer" && fromName != null && toName != null) {
+                                "$fromName → $toName"
+                            } else {
+                                fromName
+                            }
+                            TransactionListItem(
+                                tx = tx,
+                                iconKey = cat?.iconKey ?: if (tx.type == "transfer") "transfer" else "category",
+                                colorHex = cat?.colorHex ?: 0xFF64748B,
+                                accountLabel = accountLabel,
+                                hide = hide,
+                                showDate = true,
+                                onClick = { onEditTransaction(tx) }
+                            )
+                            if (idx < state.recentTransactions.lastIndex) {
+                                VeloHairline(insetStart = 68.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddWalletDialog || editingWallet != null) {
+        WalletEditorDialog(
+            editing = editingWallet,
+            canDelete = state.wallets.size > 1,
+            onDismiss = {
+                showAddWalletDialog = false
+                editingWallet = null
+            },
+            onSave = { wallet, logAdjustment, curBal, targetBal ->
+                onSaveWallet(wallet)
+                if (logAdjustment && curBal != targetBal) {
+                    onReconcileWallet(wallet, curBal, targetBal)
+                }
+                showAddWalletDialog = false
+                editingWallet = null
+            },
+            onDelete = {
+                onDeleteWallet(it)
+                editingWallet = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun QuickActionOrb(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconSize: androidx.compose.ui.unit.Dp = 21.dp
+) {
+    val theme = LocalVeloTheme.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.91f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "orb_scale"
+    )
+    val squircle = RoundedCornerShape(16.dp)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .clip(squircle)
+                .background(
+                    if (theme.isDark) {
+                        Brush.verticalGradient(listOf(theme.elevatedSurface.copy(alpha = 0.72f), MaterialTheme.colorScheme.surface))
+                    } else {
+                        Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface))
+                    }
+                )
+                .then(
+                    if (theme.isDark) {
+                        Modifier.border(
+                            0.75.dp,
+                            Brush.verticalGradient(listOf(theme.specularTop, theme.specularBottom)),
+                            squircle
+                        )
+                    } else {
+                        Modifier.border(0.5.dp, theme.hairline, squircle)
+                    }
+                )
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(iconSize))
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun TransactionListItem(
+    tx: TransactionEntity,
+    iconKey: String,
+    colorHex: Long,
+    accountLabel: String? = null,
+    hide: Boolean,
+    showDate: Boolean,
+    onClick: () -> Unit
+) {
+    val theme = LocalVeloTheme.current
+    val amtColor = when (tx.type) {
+        "income" -> theme.incomeColor
+        "transfer" -> theme.transferColor
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val signedAmount = when (tx.type) {
+        "income" -> tx.amount
+        "expense" -> -tx.amount
+        else -> tx.amount
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CategoryBadge(iconKey = iconKey, colorHex = colorHex, size = 38.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = tx.categoryName,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val subtitle = buildString {
+                if (!accountLabel.isNullOrBlank() && tx.type == "transfer") {
+                    append(accountLabel)
+                    if (tx.note.isNotBlank()) append(" · ${tx.note}")
+                } else {
+                    if (tx.note.isNotBlank()) append(tx.note)
+                    if (!accountLabel.isNullOrBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(accountLabel)
+                    }
+                }
+                if (tx.tags.isNotBlank()) {
+                    if (isNotEmpty()) append(" · ")
+                    append("#${tx.tags}")
+                }
+                if (isEmpty() && showDate) append(tx.dateIso)
+            }
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            VeloMoneyText(
+                amount = signedAmount,
+                currency = tx.currency,
+                hide = hide,
+                showSign = tx.type == "income",
+                style = MaterialTheme.typography.bodyLarge,
+                color = amtColor
+            )
+            if (showDate) {
+                Text(
+                    text = tx.dateIso.takeLast(5),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WalletEditorDialog(
+    editing: WalletWithBalance?,
+    canDelete: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (WalletEntity, Boolean, Long, Long) -> Unit,
+    onDelete: (WalletEntity) -> Unit
+) {
+    val theme = LocalVeloTheme.current
+    val existing = editing?.wallet
+    var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
+    var role by remember(existing) { mutableStateOf(existing?.role ?: "spending") }
+    var type by remember(existing) {
+        val raw = existing?.type ?: "Bank"
+        mutableStateOf(if (raw.equals("Savings", ignoreCase = true)) "Bank" else raw)
+    }
+    var currency by remember(existing) { mutableStateOf(existing?.currency ?: "VND") }
+    var balanceText by remember(editing) { mutableStateOf((editing?.balance ?: 0L).toString()) }
+    var maturityDateIso by remember(existing) { mutableStateOf(existing?.maturityDateIso ?: "") }
+    var interestText by remember(existing) {
+        mutableStateOf(
+            if (existing != null && existing.interestRatePct > 0.0) {
+                if (existing.interestRatePct % 1.0 == 0.0) existing.interestRatePct.toInt().toString()
+                else existing.interestRatePct.toString()
+            } else ""
+        )
+    }
+    var note by remember(existing) { mutableStateOf(existing?.note ?: "") }
+    var includeInTotal by remember(existing) { mutableStateOf(existing?.includeInTotal ?: true) }
+    var logAdjustmentTx by remember(editing) { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember(existing) { mutableStateOf(false) }
+
+    val roles = listOf("spending" to "Spending", "reserve" to "Reserve", "savings" to "Savings")
+    val types = listOf("Bank", "Cash", "E-Wallet", "Card")
+    val currencies = listOf("VND", "USD", "EUR", "JPY")
+    val parsedBal = balanceText.toLongOrNull()
+    val parsedInterest = interestText.trim().replace(",", ".").toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
+    val balanceChanged = editing != null && parsedBal != null && parsedBal != editing.balance
+
+    val roleHint = when (role) {
+        "reserve" -> "Backup or emergency money — counted in Net Worth, kept out of Spendable."
+        "savings" -> "Term deposit or locked savings — tracks maturity countdown & APY."
+        else -> "Active liquid money for daily spending — default choice in Quick Entry."
+    }
+
+    val chipColors = FilterChipDefaults.filterChipColors(
+        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "New Account" else "Edit Account") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Account name") },
+                    placeholder = { Text("e.g. Main Bank, Backup Reserve") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Purpose / Role selector
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "ACCOUNT PURPOSE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(roles) { (key, label) ->
+                            FilterChip(
+                                selected = role == key,
+                                onClick = { role = key },
+                                colors = chipColors,
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = roleHint,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Account medium / type selector
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "ACCOUNT TYPE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(types) { t ->
+                            FilterChip(selected = type == t, onClick = { type = t }, colors = chipColors, label = { Text(t) })
+                        }
+                    }
+                }
+
+                // Optional Term Deposit / Savings fields
+                AnimatedVisibility(visible = role == "savings") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(theme.recessedSurface)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "SAVINGS / TERM DETAILS (OPTIONAL)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(0.5.dp, theme.hairline, RoundedCornerShape(12.dp))
+                                .clickable { showDatePicker = true },
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CalendarToday,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (maturityDateIso.isBlank()) {
+                                            "Set maturity date"
+                                        } else {
+                                            formatMaturityCountdown(maturityDateIso)
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (maturityDateIso.isBlank()) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                }
+                                if (maturityDateIso.isNotBlank()) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = "Clear maturity date",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clickable { maturityDateIso = "" }
+                                    )
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = interestText,
+                            onValueChange = { raw ->
+                                val filtered = raw.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
+                                interestText = filtered
+                            },
+                            label = { Text("Interest rate (% / year)") },
+                            placeholder = { Text("e.g. 4.8") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val balForYield = parsedBal ?: 0L
+                        if (balForYield > 0L && parsedInterest > 0.0) {
+                            val yearlyInterest = (balForYield * (parsedInterest / 100.0)).roundToLong()
+                            val monthlyInterest = yearlyInterest / 12L
+                            Text(
+                                text = "Est. +${formatCompactVnd(yearlyInterest)}/yr (~${formatCompactVnd(monthlyInterest)}/mo)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = theme.incomeColor
+                            )
+                        }
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(currencies) { c ->
+                        FilterChip(selected = currency == c, onClick = { currency = c }, colors = chipColors, label = { Text(c) })
+                    }
+                }
+
+                OutlinedTextField(
+                    value = balanceText,
+                    onValueChange = { raw ->
+                        val cleaned = buildString {
+                            raw.forEachIndexed { idx, ch ->
+                                if (ch.isDigit() || (ch == '-' && idx == 0)) append(ch)
+                            }
+                        }
+                        balanceText = cleaned.take(15)
+                    },
+                    label = { Text(if (existing == null) "Starting balance" else "Current balance") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = balanceText.isNotEmpty() && parsedBal == null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (balanceChanged) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = !logAdjustmentTx,
+                            onClick = { logAdjustmentTx = false },
+                            colors = chipColors,
+                            label = { Text("Adjust opening") }
+                        )
+                        FilterChip(
+                            selected = logAdjustmentTx,
+                            onClick = { logAdjustmentTx = true },
+                            colors = chipColors,
+                            label = { Text("Log adjustment") }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it.take(48) },
+                    label = { Text("Note (optional)") },
+                    placeholder = { Text("e.g. Emergency buffer, 12m online term") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Include in total balance", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = includeInTotal, onCheckedChange = { includeInTotal = it })
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = name.isNotBlank() && (balanceText.isEmpty() || parsedBal != null),
+                onClick = {
+                    if (name.isNotBlank() && (balanceText.isEmpty() || parsedBal != null)) {
+                        val cleanedMaturity = if (role == "savings") maturityDateIso.trim() else ""
+                        val cleanedInterest = if (role == "savings") parsedInterest else 0.0
+                        val icon = when (role) {
+                            "reserve" -> "reserve"
+                            "savings" -> if (cleanedMaturity.isNotBlank()) "lock" else "savings"
+                            else -> when (type) {
+                                "Bank" -> "bank"
+                                "Card" -> "card"
+                                else -> "wallet"
+                            }
+                        }
+                        val color = when (role) {
+                            "reserve" -> 0xFF818CF8
+                            "savings" -> 0xFF94A3B8
+                            else -> when (type) {
+                                "Bank" -> 0xFF38BDF8
+                                "Card" -> 0xFFA855F7
+                                "E-Wallet" -> 0xFFEC4899
+                                else -> 0xFF10B981
+                            }
+                        }
+                        val rate = when (currency) {
+                            "USD" -> 25_400.0
+                            "EUR" -> 27_000.0
+                            "JPY" -> 165.0
+                            else -> 1.0
+                        }
+                        val enteredBal = parsedBal ?: 0L
+                        val txDelta = if (editing != null) editing.balance - editing.wallet.initialBalance else 0L
+                        val computedInitial = if (existing != null && logAdjustmentTx) {
+                            existing.initialBalance
+                        } else {
+                            enteredBal - txDelta
+                        }
+                        onSave(
+                            WalletEntity(
+                                id = existing?.id ?: 0L,
+                                name = name.trim(),
+                                type = type,
+                                role = role,
+                                currency = currency,
+                                initialBalance = computedInitial,
+                                exchangeRateToVnd = rate,
+                                colorHex = color,
+                                iconKey = icon,
+                                includeInTotal = includeInTotal,
+                                maturityDateIso = cleanedMaturity,
+                                interestRatePct = cleanedInterest,
+                                note = note.trim(),
+                                createdAt = existing?.createdAt ?: System.currentTimeMillis()
+                            ),
+                            existing != null && logAdjustmentTx,
+                            editing?.balance ?: enteredBal,
+                            enteredBal
+                        )
+                    }
+                }
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (existing != null && canDelete) {
+                    TextButton(onClick = { showDeleteConfirm = true }) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        }
+    )
+
+    if (showDatePicker) {
+        val initialMillis = runCatching {
+            val d = if (maturityDateIso.isNotBlank()) LocalDate.parse(maturityDateIso) else LocalDate.now().plusMonths(6)
+            d.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }.getOrNull()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { ms ->
+                            val picked = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                            maturityDateIso = picked.toString()
+                        }
+                        showDatePicker = false
+                    }
+                ) { Text("Select") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showDeleteConfirm && existing != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete ${existing.name}?") },
+            text = {
+                Text("Any transactions or recurring bills in this account will be safely reassigned to another account before deleting.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showDeleteConfirm = false
+                    onDelete(existing)
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LiquidityDotItem(
+    color: Color,
+    label: String,
+    emphasized: Boolean
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Spacer(Modifier.width(5.dp))
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (emphasized) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun formatMaturityCountdown(dateIso: String): String {
+    return runCatching {
+        val target = LocalDate.parse(dateIso)
+        val today = LocalDate.now()
+        val pretty = target.format(DateTimeFormatter.ofPattern("dd MMM yyyy", Locale.US))
+        val days = ChronoUnit.DAYS.between(today, target)
+        when {
+            days <= 0L -> "$pretty · Matured"
+            days < 30L -> "$pretty · ${days}d left"
+            else -> {
+                val months = ChronoUnit.MONTHS.between(today, target).coerceAtLeast(1L)
+                if (months >= 12L) {
+                    val yrs = months / 12L
+                    val rem = months % 12L
+                    if (rem > 0L) "$pretty · ${yrs}y ${rem}m left" else "$pretty · ${yrs}y left"
+                } else {
+                    "$pretty · ${months}m left"
+                }
+            }
+        }
+    }.getOrDefault(dateIso)
+}
+
+private fun buildWalletCardMeta(wallet: WalletEntity): String {
+    if (!wallet.includeInTotal) return "Excluded from net worth"
+    val apyStr = if (wallet.interestRatePct > 0.0) {
+        val fmt = if (wallet.interestRatePct % 1.0 == 0.0) "${wallet.interestRatePct.toInt()}%" else "${wallet.interestRatePct}%"
+        "$fmt/yr"
+    } else ""
+    return when (wallet.role.lowercase()) {
+        "savings" -> {
+            when {
+                wallet.maturityDateIso.isNotBlank() && apyStr.isNotEmpty() ->
+                    "${formatMaturityCountdown(wallet.maturityDateIso)} · $apyStr"
+                wallet.maturityDateIso.isNotBlank() ->
+                    formatMaturityCountdown(wallet.maturityDateIso)
+                apyStr.isNotEmpty() ->
+                    if (wallet.note.isNotBlank()) "$apyStr · ${wallet.note}" else "$apyStr savings"
+                wallet.note.isNotBlank() -> wallet.note
+                else -> "Savings vault"
+            }
+        }
+        "reserve" -> wallet.note.ifBlank { "Backup reserve" }
+        else -> wallet.note.ifBlank { "Daily liquid" }
+    }
+}
+
+fun formatMonthTitle(ym: String): String {
+    return runCatching {
+        val parsed = YearMonth.parse(ym)
+        parsed.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+    }.getOrDefault(ym)
+}
+
+fun formatShortMonth(ym: String): String {
+    return runCatching {
+        val parsed = YearMonth.parse(ym)
+        parsed.format(DateTimeFormatter.ofPattern("MMM yy", Locale.US))
+    }.getOrDefault(ym)
+}
+
+fun formatDayHeader(dateIso: String): String {
+    return runCatching {
+        val d = LocalDate.parse(dateIso)
+        val today = LocalDate.now()
+        when (d) {
+            today -> "Today · ${d.format(DateTimeFormatter.ofPattern("dd MMM", Locale.US))}"
+            today.minusDays(1) -> "Yesterday · ${d.format(DateTimeFormatter.ofPattern("dd MMM", Locale.US))}"
+            else -> d.format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.US))
+        }
+    }.getOrDefault(dateIso)
+}

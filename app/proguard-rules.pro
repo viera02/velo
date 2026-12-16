@@ -1,0 +1,6 @@
+-keep class com.velo.spend.data.model.** { *; }
+-keep class com.velo.spend.data.db.** { *; }
+-keep class com.velo.spend.service.** { *; }
+-keep class com.velo.spend.widget.** { *; }
+-keepclassmembers class * extends androidx.room.RoomDatabase { *; }
+-dontwarn org.codehaus.mojo.animal_sniffer.**

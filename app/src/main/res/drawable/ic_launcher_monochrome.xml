@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Crisp monochrome Minimal Wallet with balanced adaptive padding -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M39.7,39.5 L66.3,39.5 A7.2,7.2 0 0,1 73.5,46.7 L73.5,61.3 A7.2,7.2 0 0,1 66.3,68.5 L39.7,68.5 A7.2,7.2 0 0,1 32.5,61.3 L32.5,46.7 A7.2,7.2 0 0,1 39.7,39.5 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.6"
+        android:pathData="M63,51.8 L70,51.8 A5.5,5.5 0 0,1 75.5,57.3 A5.5,5.5 0 0,1 70,62.8 L63,62.8 A5.5,5.5 0 0,1 57.5,57.3 A5.5,5.5 0 0,1 63,51.8 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M63.2,55.3 A2.0,2.0 0 1,0 63.2,59.3 A2.0,2.0 0 1,0 63.2,55.3 Z" />
+</vector>

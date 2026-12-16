@@ -1,0 +1,204 @@
+package com.velo.spend.service
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.velo.spend.MainActivity
+import com.velo.spend.R
+import com.velo.spend.data.db.VeloDatabase
+import com.velo.spend.data.prefs.VeloPrefs
+import com.velo.spend.ui.components.formatCompactVnd
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.util.Calendar
+
+object VeloReminderManager {
+    private const val CHANNEL_ID = "velo_reminders"
+    private const val NOTIF_ID_BILLS = 4101
+    private const val NOTIF_ID_MATURITY = 4102
+    const val ACTION_DAILY_CHECK = "com.velo.spend.ACTION_DAILY_REMINDER_CHECK"
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val existing = mgr.getNotificationChannel(CHANNEL_ID)
+            if (existing == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Bills & Maturity Reminders",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Gentle reminders for upcoming recurring bills and maturing term deposits"
+                }
+                mgr.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    fun scheduleDailyCheck(context: Context) {
+        runCatching {
+            val alarm = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, VeloReminderReceiver::class.java).apply {
+                action = ACTION_DAILY_CHECK
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                4100,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 9)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis()) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
+            }
+            alarm.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                cal.timeInMillis,
+                AlarmManager.INTERVAL_DAY,
+                pi
+            )
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Checks active recurring bills due within 3 days and term savings maturing within 7 days.
+     * Returns count of reminders dispatched.
+     */
+    suspend fun checkAndNotify(context: Context, force: Boolean = false): Int {
+        val prefs = VeloPrefs(context)
+        val settings = prefs.getSettingsOnce()
+        if (!force && !settings.remindersEnabled) return 0
+        if (!hasNotificationPermission(context)) return 0
+
+        val today = LocalDate.now()
+        val todayIso = today.toString()
+        if (!force && settings.lastReminderDateIso == todayIso) return 0
+
+        ensureChannel(context)
+        val dao = VeloDatabase.get(context).dao()
+        val recurring = dao.getActiveRecurringOnce().filter { it.type == "expense" }
+        val wallets = dao.getWalletsOnce()
+
+        val dueBills = recurring.mapNotNull { rec ->
+            val due = runCatching { LocalDate.parse(rec.nextDueDateIso) }.getOrNull() ?: return@mapNotNull null
+            val daysUntil = ChronoUnit.DAYS.between(today, due)
+            if (daysUntil <= 3L) rec to daysUntil else null
+        }.sortedBy { it.second }
+
+        val maturingDeposits = wallets.filter { it.role == "savings" && it.maturityDateIso.isNotBlank() }
+            .mapNotNull { w ->
+                val mat = runCatching { LocalDate.parse(w.maturityDateIso) }.getOrNull() ?: return@mapNotNull null
+                val daysUntil = ChronoUnit.DAYS.between(today, mat)
+                if (daysUntil in 0L..7L) w to daysUntil else null
+            }.sortedBy { it.second }
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val contentPi = PendingIntent.getActivity(
+            context,
+            4105,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val nm = NotificationManagerCompat.from(context)
+        var sentCount = 0
+
+        if (dueBills.isNotEmpty()) {
+            val totalDue = dueBills.sumOf { it.first.amount }
+            val title = if (dueBills.size == 1) {
+                val (b, d) = dueBills.first()
+                when {
+                    d < 0L -> "${b.title} is overdue"
+                    d == 0L -> "${b.title} is due today"
+                    d == 1L -> "${b.title} due tomorrow"
+                    else -> "${b.title} due in ${d}d"
+                }
+            } else {
+                "${dueBills.size} bills due soon · ${formatCompactVnd(totalDue)}"
+            }
+            val body = dueBills.take(3).joinToString(" · ") { (b, d) ->
+                val whenStr = when {
+                    d < 0L -> "overdue"
+                    d == 0L -> "today"
+                    else -> "in ${d}d"
+                }
+                "${b.title} (${formatCompactVnd(b.amount)}, $whenStr)"
+            }
+            val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(contentPi)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            runCatching { nm.notify(NOTIF_ID_BILLS, notif) }
+            sentCount++
+        }
+
+        if (maturingDeposits.isNotEmpty()) {
+            val (w, d) = maturingDeposits.first()
+            val title = if (d == 0L) "${w.name} matures today" else "${w.name} matures in ${d}d"
+            val body = "Term savings maturing on ${w.maturityDateIso}. Review renewal or transfer to spending."
+            val notif = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(contentPi)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build()
+            runCatching { nm.notify(NOTIF_ID_MATURITY, notif) }
+            sentCount++
+        }
+
+        if (sentCount > 0 || !force) {
+            prefs.setLastReminderDateIso(todayIso)
+        }
+        return sentCount
+    }
+}
+
+class VeloReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        if (action == Intent.ACTION_BOOT_COMPLETED) {
+            VeloReminderManager.scheduleDailyCheck(context)
+        }
+        if (action == VeloReminderManager.ACTION_DAILY_CHECK || action == Intent.ACTION_BOOT_COMPLETED) {
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    VeloReminderManager.checkAndNotify(context, force = false)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
+    }
+}
