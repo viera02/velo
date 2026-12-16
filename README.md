@@ -1,79 +1,112 @@
-# Velo
-
-**Offline-first personal finance & cashflow tracker for Android (Jetpack Compose).**
-
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-2024.10.01-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
-[![Material 3](https://img.shields.io/badge/Material%203-Compose-6750A4?style=flat-square&logo=materialdesign&logoColor=white)](https://m3.material.io)
-[![Room](https://img.shields.io/badge/Room-2.6.1%20%28v3%29-3DDC84?style=flat-square&logo=android&logoColor=white)](https://developer.android.com/training/data-storage/room)
-[![Min SDK](https://img.shields.io/badge/Min%20SDK-26%20%28Android%208.0%29-34A853?style=flat-square)](https://developer.android.com/about/versions/oreo)
-[![Offline-First](https://img.shields.io/badge/Network-Offline--First-1F2937?style=flat-square)](#privacy--security)
-[![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
-
----
+<div align="center">
+  <img src="docs/images/velo-icon.svg" width="84" height="84" alt="Velo app icon" />
+  <h1>Velo</h1>
+  <p>Offline-first personal finance and cashflow tracker for Android, built with Jetpack Compose.</p>
+  <p>
+    <a href="https://github.com/vytr09/velo/releases/latest"><img src="https://img.shields.io/github/v/release/vytr09/velo?style=flat-square&label=Download%20APK&color=2BB67D" alt="Download APK" /></a>
+    <a href="https://github.com/vytr09/velo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/vytr09/velo/ci.yml?style=flat-square&label=CI" alt="Android CI" /></a>
+    <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" /></a>
+    <a href="https://developer.android.com/compose"><img src="https://img.shields.io/badge/Jetpack%20Compose-2024.10.01-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" /></a>
+    <a href="https://developer.android.com/about/versions/oreo"><img src="https://img.shields.io/badge/Min%20SDK-26%20%28Android%208.0%29-34A853?style=flat-square" alt="Min SDK 26" /></a>
+    <a href="#privacy--security"><img src="https://img.shields.io/badge/Network-Offline--First-1F2937?style=flat-square" alt="Offline-First" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square" alt="MIT License" /></a>
+  </p>
+</div>
 
 ## Why Velo
 
-Velo is a 100% local Android expense and cashflow tracker built without the `INTERNET` permission—your balances, transaction history, and bank alerts never leave the device. Most finance apps lump every balance into one number and force calendar-month budgets; Velo separates liquid spending accounts from reserves and term savings, tracks budgets on payday-to-payday cycles, and captures incoming bank notifications locally so daily logging takes seconds.
+Velo is a local Android expense and cashflow tracker with no `INTERNET` permission, so balances, transaction history, and parsed bank alerts stay on the phone. Most finance apps lump every account into one total and tie budgets to calendar months. Velo separates day-to-day spending cash from reserves and term savings, runs budgets on payday-to-payday cycles, and reads incoming bank notifications on device to cut down manual entry.
 
----
+## Preview
+
+<table width="100%">
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/images/screen-home.png" alt="Home screen showing spendable cash, spending pace, and account roles" /><br />
+      <sub>Home and spending pace</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/screen-entry.png" alt="One-thumb transaction entry sheet with habits and calculator numpad" /><br />
+      <sub>One-thumb logging</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/screen-analytics.png" alt="Reports screen with category donut chart, cycle movers, and daily heatmap" /><br />
+      <sub>Cycle reports</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/images/screen-themes.png" alt="Preferences screen in Noir Champagne theme showing themes, app icons, and payday cycle" /><br />
+      <sub>Themes and icons</sub>
+    </td>
+  </tr>
+</table>
+
+*Preview screens use sample VND data. Fresh installs start empty with default categories and `0 ₫` Main Bank and Cash wallets.*
+
+## Download
+
+Grab the latest signed Android APK from the [Releases](https://github.com/vytr09/velo/releases/latest) page (Android 8.0 or newer). Each release includes a SHA-256 checksum for verification.
 
 ## Features
 
-### Accounts & Liquidity
-- **Account Roles (`Spending`, `Reserve`, `Savings`)**: Keep day-to-day cash separate from emergency funds and long-term savings so your spendable balance reflects what you can actually spend today.
-- **Spendable Now vs. Total Net Worth**: Toggle the hero summary between immediately liquid cash and full net worth across all wallets.
-- **Term Deposits**: Track maturity dates, countdown badges, and annual percentage yield (APY) on savings accounts.
-- **Multi-Currency FX**: Store balances across multiple currencies with normalized VND conversion for consolidated totals and reports.
+### Accounts and liquidity
 
-### Payday-to-Payday Cycle
-- **Custom Cycle Start Day**: Align budgets, spending pace, and analytics to your actual salary day instead of the 1st of the month.
-- **Business-Day Shifting**: Automatically adjusts cycle start dates backward when a payday falls on a weekend or Vietnam public holiday.
+- Assign each wallet a role (`Spending`, `Reserve`, or `Savings`) so day-to-day cash stays separate from emergency funds and long-term savings.
+- Switch the home summary between immediately spendable cash and total net worth across all wallets.
+- Track term deposits with maturity dates, countdown badges, and annual percentage yield (APY).
+- Hold balances in multiple currencies and convert them to VND for combined totals and reports.
 
-### Fast 1-Thumb Logging
-- **Frequency-Sorted Categories**: Surfaces the categories you use most right under your thumb.
-- **Learned Habit Templates**: Suggests recurring transaction combinations based on your past entries.
-- **Built-In Calculator Numpad**: Evaluate inline arithmetic directly in the amount pad, with a dedicated `000` shortcut for quick VND entry.
-- **Transfers with Fees**: Record account-to-account transfers and associated bank fees in one step without inflating expense totals.
+### Payday-to-payday cycle
 
-### Smart Bank Notification Capture
-- **Offline `NotificationListenerService`**: Parses incoming transaction alerts from 15 Vietnamese banks and e-wallets (*Vietcombank, Techcombank, MB Bank, BIDV, ACB, TPBank, VPBank, VietinBank, MoMo, ZaloPay, ShopeePay, Timo, Cake, Sacombank, and Google Wallet*) strictly on-device.
-- **Promo & Spam Filtering**: Drops marketing pushes, voucher promos, and non-transaction notifications using tiered keyword and settled-transaction checks.
-- **2-Minute Duplicate Merging**: Consolidates back-to-back alerts from the same transaction (such as paired bank and card/wallet notifications) within a 2-minute window.
-- **Smart Account Matching**: Routes pending alerts to the corresponding local wallet for quick review and confirmation.
+- Set your cycle start date to your actual salary day instead of the 1st of the month.
+- Shift payday backward automatically when it lands on a weekend or a Vietnam public holiday.
 
-### Budgets, Bills & Spending Pace
-- **Fixed-Category Exclusions**: Exclude fixed obligations or recurring transfers (such as `Family`) from discretionary budgets so large planned outflows do not skew daily spending metrics.
-- **Time-Adjusted Pace Bar**: Compares budget usage against a live cycle-progress marker to show whether your burn rate is ahead of or behind schedule.
-- **Bills, Debts & Savings Goals**: Track recurring bills, personal IOUs/debts, and progress toward savings targets.
-- **Offline Reminders**: Local scheduled notifications for upcoming bills and daily check-ins, restored automatically after device reboot.
+### Fast one-thumb logging
 
-### Reports & Insights
-- **Month-over-Month Movers**: Highlights the categories with the largest increase or decrease compared to the previous cycle.
-- **Interactive Daily Spending Heatmap**: Inspect spending intensity across each day of the cycle.
-- **Category Breakdown & Trends**: Category donut chart, 6-cycle income vs. expense cashflow bars, and a historical net worth curve.
+- Categories sort by frequency so your most-used options stay near the bottom of the screen.
+- Recurring entry combinations are suggested as habit templates based on past transactions.
+- The amount pad includes inline arithmetic and a `000` key for fast VND input.
+- Account-to-account transfers support bank fees in the same entry without counting the transfer itself as an expense.
 
-### Customization & Privacy
-- **6 Curated Themes**: *Noir Champagne*, *Monochrome Stealth*, *Midnight Slate*, *Obsidian Jade*, *Rosewood Noir*, and *Ivory Editorial* (paired with locally bundled *Plus Jakarta Sans*).
-- **5 Dynamic Launcher Icons**: Switch between *Dark Wallet*, *Ivory Wallet*, *Sculpted V*, *Ivory V*, and *2D Kinetic* directly from Settings via `<activity-alias>`.
-- **App Lock**: Protect the app with Android Biometric authentication or a local PIN.
-- **Home-Screen Widget**: Glanceable summary widget with quick entry into the app.
-- **Portable Backups**: Export and restore full JSON database snapshots, or export transaction history as CSV.
+### Bank notification capture
 
----
+- An on-device `NotificationListenerService` parses transaction alerts from 15 Vietnamese banks and e-wallets: Vietcombank, Techcombank, MB Bank, BIDV, ACB, TPBank, VPBank, VietinBank, MoMo, ZaloPay, ShopeePay, Timo, Cake, Sacombank, and Google Wallet.
+- Tiered keyword and settled-transaction checks drop marketing pushes, voucher promos, and other non-transaction alerts.
+- Duplicate alerts for the same transaction (such as a bank push paired with a card or wallet alert) merge within a 2-minute window.
+- Captured alerts match to the corresponding local wallet and wait in a review queue until you confirm them.
 
-## Architecture & Tech Stack
+### Budgets, bills, and spending pace
+
+- Exclude fixed obligations or recurring transfers (such as `Family`) from overall budgets so planned outflows do not distort daily spending limits.
+- A time-adjusted pace bar compares budget usage against where today sits in the cycle so you can see if you are spending ahead of or behind schedule.
+- Track recurring bills, personal IOUs and debts, and savings goals alongside budgets.
+- Schedule local notifications for upcoming bills and daily check-ins, with automatic rescheduling after a reboot.
+
+### Reports and insights
+
+- Compare category totals against the previous cycle to see which categories rose or fell the most.
+- Inspect spending intensity day by day on an interactive cycle heatmap.
+- View category breakdowns in a donut chart, 6-cycle income vs. expense cashflow bars, and a historical net worth line.
+
+### Themes, icons, and backups
+
+- Choose from six built-in themes (Noir Champagne, Monochrome Stealth, Midnight Slate, Obsidian Jade, Rosewood Noir, and Ivory Editorial), paired with locally bundled Plus Jakarta Sans.
+- Switch between five adaptive launcher icons from Settings via `<activity-alias>`: Dark Wallet, Ivory Wallet, Sculpted V, Ivory V, and 2D Kinetic.
+- Lock the app with Android Biometric authentication or a local PIN.
+- Add a home-screen summary widget with a direct shortcut into the app.
+- Export and restore full JSON database snapshots, or export transaction history as CSV.
+
+## Architecture and tech stack
 
 | Layer | Technology | Version |
 | :--- | :--- | :--- |
 | Language | Kotlin | `2.0.21` |
-| UI Toolkit | Jetpack Compose (BOM) & Material 3 | `2024.10.01` |
-| Build Tooling | Android Gradle Plugin / KSP | `8.7.3` / `2.0.21-1.0.27` |
-| Local Database | Room (`velo_spend.db`, schema v3, explicit migrations `1→2→3`) | `2.6.1` |
+| UI toolkit | Jetpack Compose (BOM) & Material 3 | `2024.10.01` |
+| Build tooling | Android Gradle Plugin / KSP | `8.7.3` / `2.0.21-1.0.27` |
+| Local database | Room (`velo_spend.db`, schema v3, explicit migrations `1→2→3`) | `2.6.1` |
 | Preferences | Jetpack DataStore (Preferences) | `1.1.1` |
-| Async & State | Kotlinx Coroutines & Lifecycle (`StateFlow`, `Dispatchers.Default`) | `1.9.0` / `2.8.7` |
+| Async & state | Kotlinx Coroutines & Lifecycle (`StateFlow`, `Dispatchers.Default`) | `1.9.0` / `2.8.7` |
 | Security | AndroidX Biometric | `1.1.0` |
-| Platform | Compile / Target SDK 35, Min SDK 26 | Android 8.0–15 |
+| Platform | Compile / Target SDK 35, Min SDK 26 | Android 8.0 to 15 |
 
 ```mermaid
 flowchart LR
@@ -85,9 +118,7 @@ flowchart LR
     Services -.-> UI
 ```
 
----
-
-## Project Structure
+## Project structure
 
 ```text
 app/src/main/java/com/velo/spend/
@@ -129,16 +160,15 @@ app/src/main/java/com/velo/spend/
     └── VeloWidgetProvider.kt        # Home-screen AppWidget provider
 ```
 
----
-
-## Building & Running
+## Building and running
 
 ### Prerequisites
-- **Android Studio**: Hedgehog (2023.1.1) or newer (Ladybug+ recommended for AGP 8.7)
-- **JDK**: Java 17
-- **Android SDK**: API 35 (compile/target), running on Android 8.0+ (API 26+)
 
-### Clone & Build
+- Android Studio Hedgehog (2023.1.1) or newer (Ladybug+ recommended for AGP 8.7)
+- Java 17
+- Android SDK API 35 (compile and target), running on Android 8.0+ (API 26+)
+
+### Clone and build
 
 ```bash
 git clone https://github.com/vytr09/velo.git
@@ -154,8 +184,9 @@ cd velo
 ./gradlew assembleRelease
 ```
 
-### Release Signing (Optional)
-If you want to sign release builds with your own key, add a `keystore.properties` file in the project root (excluded from version control):
+### Release signing (optional)
+
+To sign release builds with your own key, add a `keystore.properties` file in the project root (ignored by git):
 
 ```properties
 storeFile=path/to/your-release.keystore
@@ -164,23 +195,20 @@ keyAlias=your-key-alias
 keyPassword=your-key-password
 ```
 
-When `keystore.properties` is not present, release builds fall back to the debug signing configuration for local testing.
+Without `keystore.properties`, release builds fall back to the debug signing config for local testing.
 
-### Enabling Bank Notification Capture
-1. Install and open Velo, then navigate to **Settings → Bank Notification Capture** (or open Android **Settings → Notifications → Notification read, reply & control / Notification access**).
-2. Grant notification access to **Velo**.
-3. On Android 13+ sideloaded APKs, if the toggle is restricted, open **App info → ⋮ (top-right menu) → Allow restricted settings** first, then return to Notification Access and enable Velo.
+### Enabling bank notification capture
 
----
+1. Install and open Velo, then open Settings and tap Bank Notification Capture (or go to Android Settings > Notifications > Notification access).
+2. Grant notification access to Velo.
+3. On Android 13+ sideloaded APKs, if the toggle is disabled, open App info, tap the top-right menu, select Allow restricted settings, then return to Notification access and enable Velo.
 
-## Privacy & Security
+## Privacy & security
 
-- **Zero Network Access**: `AndroidManifest.xml` does not request `android.permission.INTERNET` or `ACCESS_NETWORK_STATE`. The app cannot send telemetry, analytics, crash logs, or financial records off-device.
-- **No Cloud Auto-Backup**: `android:allowBackup="false"` prevents Android Auto Backup from uploading your SQLite database or preferences to external cloud storage.
-- **100% Local Persistence**: All financial records live exclusively inside the app's private Room database (`velo_spend.db`) and DataStore preferences. Backups only leave the device when you explicitly export a JSON snapshot or CSV file.
-- **Minimal Permissions**: Only `USE_BIOMETRIC` (optional app lock), `POST_NOTIFICATIONS` (local reminders), `RECEIVE_BOOT_COMPLETED` (rescheduling local reminders after reboot), and the user-granted `BIND_NOTIFICATION_LISTENER_SERVICE` (optional bank alert capture) are declared.
-
----
+- `AndroidManifest.xml` does not request `android.permission.INTERNET` or `ACCESS_NETWORK_STATE`, so the app cannot send telemetry, crash logs, or financial data off the device.
+- `android:allowBackup="false"` keeps Android Auto Backup from uploading the SQLite database or preferences to cloud storage.
+- Financial records stay in the app's private Room database (`velo_spend.db`) and DataStore preferences until you export a JSON snapshot or CSV file yourself.
+- Declared permissions are limited to `USE_BIOMETRIC` (optional app lock), `POST_NOTIFICATIONS` (local reminders), `RECEIVE_BOOT_COMPLETED` (rescheduling reminders after reboot), and the user-granted `BIND_NOTIFICATION_LISTENER_SERVICE` (optional bank alert capture).
 
 ## License
 
