@@ -18,27 +18,28 @@
             android:id="@+id/widget_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:fontFamily="@font/plus_jakarta_sans_semibold"
             android:letterSpacing="0.12"
             android:text="@string/widget_title_label"
             android:textColor="#8E8E96"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:textSize="10sp" />
 
         <TextView
             android:id="@+id/widget_balance"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
+            android:fontFamily="@font/plus_jakarta_sans_bold"
             android:text="0 ₫"
             android:textColor="#F4F4F5"
-            android:textSize="21sp"
-            android:textStyle="bold" />
+            android:textSize="21sp" />
 
         <TextView
             android:id="@+id/widget_month_spent"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:fontFamily="@font/plus_jakarta_sans_medium"
             android:text="Spent this month: 0 ₫"
             android:textColor="#FCA5A5"
             android:textSize="12sp" />
@@ -49,12 +50,12 @@
         android:layout_width="wrap_content"
         android:layout_height="42dp"
         android:background="@drawable/widget_btn_bg"
+        android:fontFamily="@font/plus_jakarta_sans_semibold"
         android:gravity="center"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:text="@string/widget_add_btn"
         android:textColor="#19140A"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:textSize="13sp" />
 
 </LinearLayout>

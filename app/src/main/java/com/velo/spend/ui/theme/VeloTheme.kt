@@ -248,6 +248,14 @@ private val VeloTypography = Typography(
         letterSpacing = (-0.8).sp,
         fontFeatureSettings = "tnum"
     ),
+    displayMedium = TextStyle(
+        fontFamily = VeloFontFamily,
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.7).sp,
+        fontFeatureSettings = "tnum"
+    ),
     displaySmall = TextStyle(
         fontFamily = VeloFontFamily,
         fontSize = 34.sp,
@@ -256,12 +264,28 @@ private val VeloTypography = Typography(
         letterSpacing = (-0.7).sp,
         fontFeatureSettings = "tnum"
     ),
+    headlineLarge = TextStyle(
+        fontFamily = VeloFontFamily,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum"
+    ),
     headlineMedium = TextStyle(
         fontFamily = VeloFontFamily,
         fontSize = 24.sp,
         lineHeight = 30.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.4).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = VeloFontFamily,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum"
     ),
     titleLarge = TextStyle(
@@ -278,6 +302,14 @@ private val VeloTypography = Typography(
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.1).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    titleSmall = TextStyle(
+        fontFamily = VeloFontFamily,
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.05).sp,
         fontFeatureSettings = "tnum"
     ),
     bodyLarge = TextStyle(
@@ -301,6 +333,14 @@ private val VeloTypography = Typography(
         fontSize = 11.5.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    labelLarge = TextStyle(
+        fontFamily = VeloFontFamily,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
+        fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.sp,
         fontFeatureSettings = "tnum"
     ),

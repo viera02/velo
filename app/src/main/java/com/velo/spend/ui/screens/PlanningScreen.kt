@@ -61,6 +61,10 @@ import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.localizedCategoryName
+import com.velo.spend.ui.components.DismissibleTipBanner
+import com.velo.spend.ui.components.EmptyStateCard
+import com.velo.spend.ui.components.GuideIconButton
+import com.velo.spend.ui.components.InsightStrip
 import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.VeloCycleArrowBar
 import com.velo.spend.ui.components.VeloMoneyOutlinedField
@@ -71,6 +75,7 @@ import com.velo.spend.ui.components.VeloTonalButton
 import com.velo.spend.ui.components.VeloVerticalHairline
 import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.components.formatMoney
+import com.velo.spend.ui.components.resolveBudgetText
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
 import java.time.LocalDate
@@ -91,7 +96,9 @@ fun PlanningScreen(
     onPayDebt: (DebtEntity, Long, Long) -> Unit,
     onSaveGoal: (SavingsGoalEntity) -> Unit,
     onDeleteGoal: (SavingsGoalEntity) -> Unit,
-    onContributeGoal: (SavingsGoalEntity, Long) -> Unit
+    onContributeGoal: (SavingsGoalEntity, Long) -> Unit,
+    onOpenGuide: () -> Unit = {},
+    onDismissTip: () -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
     val ctx = LocalContext.current
@@ -145,11 +152,15 @@ fun PlanningScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                stringResource(R.string.plan_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.plan_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.width(4.dp))
+                GuideIconButton(onClick = onOpenGuide)
+            }
             Surface(
                 modifier = Modifier
                     .clip(CircleShape)
@@ -186,7 +197,16 @@ fun PlanningScreen(
             selectedKey = section,
             onSelect = { section = it }
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
+
+        if ("plan" !in state.settings.dismissedTips) {
+            DismissibleTipBanner(
+                text = stringResource(R.string.tip_plan_banner),
+                onOpenGuide = onOpenGuide,
+                onDismiss = onDismissTip
+            )
+            Spacer(Modifier.height(12.dp))
+        }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -226,14 +246,12 @@ fun PlanningScreen(
                     }
                     if (state.budgets.isEmpty()) {
                         item {
-                            VeloCard {
-                                Text(
-                                    stringResource(R.string.plan_empty_budgets),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(20.dp)
-                                )
-                            }
+                            EmptyStateCard(
+                                title = stringResource(R.string.plan_empty_budgets_title),
+                                body = stringResource(R.string.plan_empty_budgets),
+                                actionLabel = stringResource(R.string.plan_add_budget_cta),
+                                onAction = { showBudgetDlg = true }
+                            )
                         }
                     } else {
                         val overallBudget = state.budgets.firstOrNull { it.categoryName == null }
@@ -287,6 +305,14 @@ fun PlanningScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+                        state.insights.budgets?.let { bInsight ->
+                            item(key = "budget_insight") {
+                                InsightStrip(
+                                    text = resolveBudgetText(bInsight, baseCurrency, hide),
+                                    tone = bInsight.tone
+                                )
                             }
                         }
                     }
@@ -427,14 +453,12 @@ fun PlanningScreen(
                 "recurring" -> {
                     if (state.recurring.isEmpty()) {
                         item {
-                            VeloCard {
-                                Text(
-                                    stringResource(R.string.plan_empty_bills),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(20.dp)
-                                )
-                            }
+                            EmptyStateCard(
+                                title = stringResource(R.string.plan_empty_bills_title),
+                                body = stringResource(R.string.plan_empty_bills),
+                                actionLabel = stringResource(R.string.plan_add_bill_cta),
+                                onAction = { showRecDlg = true }
+                            )
                         }
                     }
                     items(state.recurring, key = { it.id }) { rec ->
@@ -500,14 +524,12 @@ fun PlanningScreen(
                 "debts" -> {
                     if (state.debts.isEmpty()) {
                         item {
-                            VeloCard {
-                                Text(
-                                    stringResource(R.string.plan_empty_debts),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(20.dp)
-                                )
-                            }
+                            EmptyStateCard(
+                                title = stringResource(R.string.plan_empty_debts_title),
+                                body = stringResource(R.string.plan_empty_debts),
+                                actionLabel = stringResource(R.string.plan_add_debt_cta),
+                                onAction = { showDebtDlg = true }
+                            )
                         }
                     }
                     items(state.debts, key = { it.id }) { debt ->
@@ -568,14 +590,12 @@ fun PlanningScreen(
                 "goals" -> {
                     if (state.goals.isEmpty()) {
                         item {
-                            VeloCard {
-                                Text(
-                                    stringResource(R.string.plan_empty_goals),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(20.dp)
-                                )
-                            }
+                            EmptyStateCard(
+                                title = stringResource(R.string.plan_empty_goals_title),
+                                body = stringResource(R.string.plan_empty_goals),
+                                actionLabel = stringResource(R.string.plan_add_goal_cta),
+                                onAction = { showGoalDlg = true }
+                            )
                         }
                     }
                     items(state.goals, key = { it.id }) { g ->

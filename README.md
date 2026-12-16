@@ -89,12 +89,14 @@ Grab the latest signed Android APK from the [Releases](https://github.com/vytr09
 - Compare category totals against the previous cycle to see which categories rose or fell the most.
 - Inspect spending intensity day by day on an interactive cycle heatmap.
 - View category breakdowns in a donut chart, 6-cycle income vs. expense cashflow bars, and a historical net worth line with cycle windows and cycle-over-cycle deltas.
+- Read a short plain-language takeaway under each report (for example, how this cycle compares with the last one, or which weekday you spend the most). Insights are computed on-device and respect hidden balances.
 
 ### Languages and first-run setup
 
 - Full English and Vietnamese localization (`values/strings.xml` and `values-vi/strings.xml`) with an in-app language picker (`System Default`, `English`, `Tiếng Việt`) synced with Android per-app language settings.
 - Built-in categories localize automatically in the UI while keeping stable canonical keys in SQLite so switching languages never breaks existing transactions or budgets.
-- Fresh installs launch into a single-screen setup guide to pick language, base currency, theme, and budget cycle before creating the initial wallets.
+- Fresh installs walk through a 4-step setup: language and theme, base currency and starting balances, budget cycle with a live preview of the current window, and optional bank notification capture.
+- A First steps card on Home, one-time tips on each tab, and a `?` button on every screen open a short guide to logging, reading reports, and planning.
 - Adding another language only requires adding a new `app/src/main/res/values-<lang>/strings.xml` file and registering its tag in `locales_config.xml` and `LocaleHelper.kt`.
 
 ### Themes, icons, and backups

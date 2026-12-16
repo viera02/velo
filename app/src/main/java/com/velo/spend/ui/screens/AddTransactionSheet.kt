@@ -95,6 +95,8 @@ import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CalculatorNumpad
 import com.velo.spend.ui.components.CategoryBadge
+import com.velo.spend.ui.components.DismissibleTipBanner
+import com.velo.spend.ui.components.GuideIconButton
 import com.velo.spend.ui.components.VeloMoneyOutlinedField
 import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloSegmentedControl
@@ -131,7 +133,9 @@ fun AddTransactionSheet(
     onSave: (TransactionEntity, Long) -> Unit,
     onDelete: (TransactionEntity) -> Unit,
     onDuplicate: (TransactionEntity) -> Unit,
-    onAddCategory: (CategoryEntity) -> Unit
+    onAddCategory: (CategoryEntity) -> Unit,
+    onOpenGuide: () -> Unit = {},
+    onDismissTip: () -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
     val ctx = LocalContext.current
@@ -318,11 +322,15 @@ fun AddTransactionSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(if (editing == null) R.string.entry_title_new else R.string.entry_title_edit),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(if (editing == null) R.string.entry_title_new else R.string.entry_title_edit),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    GuideIconButton(onClick = onOpenGuide)
+                }
                 if (editing != null) {
                     Row {
                         IconButton(onClick = { onDuplicate(editing) }) {
@@ -333,6 +341,14 @@ fun AddTransactionSheet(
                         }
                     }
                 }
+            }
+
+            if (editing == null && "entry" !in state.settings.dismissedTips) {
+                DismissibleTipBanner(
+                    text = stringResource(R.string.tip_entry_banner),
+                    onOpenGuide = onOpenGuide,
+                    onDismiss = onDismissTip
+                )
             }
 
             // Gliding Segmented Control

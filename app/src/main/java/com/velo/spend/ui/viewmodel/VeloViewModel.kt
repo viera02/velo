@@ -14,9 +14,15 @@ import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.prefs.AppSettings
+import com.velo.spend.data.util.BudgetStatusInput
+import com.velo.spend.data.util.CashflowCycleInput
+import com.velo.spend.data.util.CategoryDeltaInput
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.DayExpenseInput
+import com.velo.spend.data.util.InsightEngine
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.VeloInsights
 import com.velo.spend.service.VeloReminderManager
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -121,6 +127,7 @@ data class VeloUiState(
     val currentCycleTitle: String = "",
     val selectedCycleTitle: String = "",
     val nextPaydayIso: String = "",
+    val insights: VeloInsights = VeloInsights(),
     val ready: Boolean = false
 )
 
@@ -389,6 +396,90 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             .sortedByDescending { it.count }
             .take(5)
 
+        // Plain-language financial insights (all local, computed off main thread)
+        val prevCurrentKey = currentYm.minusMonths(1).toString()
+        val prevCurrentWindow = PaydayCycle.windowForKey(prevCurrentKey, pdEnabled, pdDay, pdShift)
+        val prevCutoffDate = prevCurrentWindow.start.plusDays((cycleDayIndex - 1).toLong().coerceAtLeast(0L))
+        val prevCurrentTxsToSameDay = byMonthMap[prevCurrentKey].orEmpty().filter { tx ->
+            if (tx.type != "expense") return@filter false
+            if (excludedCats.isNotEmpty() && tx.categoryName in excludedCats) return@filter false
+            val d = runCatching { LocalDate.parse(tx.dateIso) }.getOrNull() ?: return@filter false
+            !d.isAfter(prevCutoffDate)
+        }
+        val prevCycleSpendToSameDay = prevCurrentTxsToSameDay.sumOf { txBase(it) }
+        val homePaceCats = curMonthTxs
+            .filter { it.type == "expense" && (excludedCats.isEmpty() || it.categoryName !in excludedCats) }
+            .groupBy { it.categoryName }
+            .mapValues { (_, list) -> list.sumOf { txBase(it) } }
+        val homeTopEntry = homePaceCats.maxByOrNull { it.value }
+        val homeTopShare = if (monthBudgetedExp > 0L && homeTopEntry != null) {
+            homeTopEntry.value.toFloat() / monthBudgetedExp.toFloat()
+        } else 0f
+        val homePaceInsight = InsightEngine.computeHomePace(
+            currentCycleSpendMinor = monthBudgetedExp,
+            prevCycleSpendToSameDayMinor = prevCycleSpendToSameDay,
+            cycleDayIndex = cycleDayIndex,
+            daysLeftInCycle = daysLeft,
+            safeToSpendDailyMinor = safeDaily,
+            topCategoryName = homeTopEntry?.key,
+            topCategoryShare = homeTopShare,
+            budgetLimitMinor = overallBudget?.limitAmount?.takeIf { it > 0L }
+        )
+
+        val selectedCycleTxs = byMonthMap[activeSelectedMonth].orEmpty()
+        val selectedCycleExpTxs = selectedCycleTxs.filter { it.type == "expense" }
+        val prevSelectedKey = baseYm.minusMonths(1).toString()
+        val prevSelectedExpTxs = byMonthMap[prevSelectedKey].orEmpty().filter { it.type == "expense" }
+        val selCatMap = selectedCycleExpTxs.groupBy { it.categoryName }.mapValues { (_, l) -> l.sumOf { txBase(it) } }
+        val prevSelCatMap = prevSelectedExpTxs.groupBy { it.categoryName }.mapValues { (_, l) -> l.sumOf { txBase(it) } }
+        val moverInputs = (selCatMap.keys + prevSelCatMap.keys).map { cat ->
+            CategoryDeltaInput(cat, selCatMap[cat] ?: 0L, prevSelCatMap[cat] ?: 0L)
+        }
+        val moversInsight = InsightEngine.computeMovers(
+            deltas = moverInputs,
+            prevCycleTotalSpendMinor = prevSelCatMap.values.sum()
+        )
+        val selTopExpCat = selCatMap.maxByOrNull { it.value }?.key
+        val cashflowInsight = InsightEngine.computeCashflow(
+            sixMonthCycles = cashflow6.map { CashflowCycleInput(it.monthIso, it.income, it.expense) },
+            selectedMonthIso = activeSelectedMonth,
+            topExpenseCategory = selTopExpCat
+        )
+        val netWorthInsight = InsightEngine.computeNetWorth(nwHistory.map { it.balance })
+        val heatmapInputs = selectedCycleExpTxs.mapNotNull { tx ->
+            val d = runCatching { LocalDate.parse(tx.dateIso) }.getOrNull() ?: return@mapNotNull null
+            DayExpenseInput(d.dayOfWeek, txBase(tx))
+        }
+        val heatmapInsight = InsightEngine.computeHeatmap(heatmapInputs)
+        val budgetInputs = budgets.filter { it.active }.map { b ->
+            val excl = if (b.categoryName == null) b.excludedSet() else emptySet()
+            val spent = if (b.categoryName == null) {
+                selectedCycleExpTxs.filterNot { it.categoryName in excl }.sumOf { txBase(it) }
+            } else {
+                selectedCycleExpTxs.filter { it.categoryName == b.categoryName }.sumOf { txBase(it) }
+            }
+            BudgetStatusInput(
+                name = b.name,
+                categoryName = b.categoryName,
+                limitMinor = b.limitAmount,
+                spentMinor = spent
+            )
+        }
+        val budgetsInsight = InsightEngine.computeBudgets(
+            budgets = budgetInputs,
+            cycleElapsedFraction = cycleElapsedFrac,
+            daysLeftInCycle = daysLeft,
+            isCurrentCycle = activeSelectedMonth == currentMonthStr
+        )
+        val computedInsights = VeloInsights(
+            homePace = homePaceInsight,
+            movers = moversInsight,
+            cashflow = cashflowInsight,
+            netWorth = netWorthInsight,
+            heatmap = heatmapInsight,
+            budgets = budgetsInsight
+        )
+
         VeloUiState(
             wallets = computedWallets,
             walletsById = walletsById,
@@ -437,6 +528,7 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             currentCycleTitle = PaydayCycle.formatCycleTitle(currentMonthStr, pdEnabled, pdDay, pdShift, appLocale),
             selectedCycleTitle = PaydayCycle.formatCycleTitle(activeSelectedMonth, pdEnabled, pdDay, pdShift, appLocale),
             nextPaydayIso = currentWindow.nextPayday.toString(),
+            insights = computedInsights,
             ready = ready
         )
     }
@@ -461,7 +553,9 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
         languageTag: String,
         themeKey: String,
         paydayEnabled: Boolean,
-        paydayDay: Int
+        paydayDay: Int,
+        initialBankBalance: Long = 0L,
+        initialCashBalance: Long = 0L
     ) = viewModelScope.launch {
         repo.prefs.completeOnboarding(
             currency = currency,
@@ -471,9 +565,20 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             paydayDay = paydayDay
         )
         LocaleHelper.persistTagSync(getApplication(), languageTag)
-        repo.ensureSeeded()
+        repo.ensureSeeded(
+            initialBankBalance = initialBankBalance,
+            initialCashBalance = initialCashBalance
+        )
         selectedMonthFlow.value = null
         repo.notifyWidgetUpdate()
+    }
+
+    fun dismissStarterChecklist() = viewModelScope.launch {
+        repo.prefs.setStarterChecklistDismissed(true)
+    }
+
+    fun dismissFeatureTip(tipId: String) = viewModelScope.launch {
+        repo.prefs.dismissFeatureTip(tipId)
     }
 
     fun selectMonth(ym: String) {

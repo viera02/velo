@@ -48,7 +48,10 @@ class VeloRepository(
     val goalsFlow = dao.observeGoals()
     val pendingNotificationsFlow = dao.observePendingNotifications()
 
-    suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
+    suspend fun ensureSeeded(
+        initialBankBalance: Long = 0L,
+        initialCashBalance: Long = 0L
+    ) = withContext(Dispatchers.IO) {
         val settings = prefs.getSettingsOnce()
         if (settings.seeded) return@withContext
 
@@ -65,7 +68,7 @@ class VeloRepository(
                     type = "Bank",
                     role = "spending",
                     currency = cur,
-                    initialBalance = 0L,
+                    initialBalance = initialBankBalance.coerceAtLeast(0L),
                     exchangeRateToVnd = rate,
                     colorHex = 0xFF38BDF8,
                     iconKey = "bank"
@@ -77,7 +80,7 @@ class VeloRepository(
                     type = "Cash",
                     role = "spending",
                     currency = cur,
-                    initialBalance = 0L,
+                    initialBalance = initialCashBalance.coerceAtLeast(0L),
                     exchangeRateToVnd = rate,
                     colorHex = 0xFF10B981,
                     iconKey = "wallet"

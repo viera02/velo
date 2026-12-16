@@ -42,12 +42,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velo.spend.R
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.InsightEngine
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CashflowBarChart
+import com.velo.spend.ui.components.DismissibleTipBanner
 import com.velo.spend.ui.components.DonutChart
 import com.velo.spend.ui.components.DonutSlice
+import com.velo.spend.ui.components.EmptyStateCard
+import com.velo.spend.ui.components.GuideIconButton
+import com.velo.spend.ui.components.InsightStrip
 import com.velo.spend.ui.components.LineChartPoint
 import com.velo.spend.ui.components.MonthlyBarPoint
 import com.velo.spend.ui.components.SectionHeader
@@ -60,6 +65,10 @@ import com.velo.spend.ui.components.VeloSegmentedControl
 import com.velo.spend.ui.components.VeloVerticalHairline
 import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.components.formatMoney
+import com.velo.spend.ui.components.resolveCashflowText
+import com.velo.spend.ui.components.resolveHeatmapText
+import com.velo.spend.ui.components.resolveMoversText
+import com.velo.spend.ui.components.resolveNetWorthText
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
 import java.time.LocalDate
@@ -74,7 +83,10 @@ fun AnalyticsScreen(
     state: VeloUiState,
     onSelectMonth: (String) -> Unit = {},
     onShiftMonth: (Long) -> Unit = {},
-    onInspectCategory: (String) -> Unit = {}
+    onInspectCategory: (String) -> Unit = {},
+    onQuickAdd: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
+    onDismissTip: () -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
     val ctx = LocalContext.current
@@ -268,11 +280,15 @@ fun AnalyticsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    stringResource(R.string.reports_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.reports_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    GuideIconButton(onClick = onOpenGuide)
+                }
                 if (range == "month") {
                     val localizedCycleTitle = remember(state.selectedMonth, pdEnabled, pdDay, pdShift, locale) {
                         PaydayCycle.formatCycleTitle(state.selectedMonth, pdEnabled, pdDay, pdShift, locale)
@@ -296,6 +312,27 @@ fun AnalyticsScreen(
                 selectedKey = range,
                 onSelect = { range = it }
             )
+        }
+
+        if ("reports" !in state.settings.dismissedTips && scopedTxs.isNotEmpty()) {
+            item(key = "reports_tip") {
+                DismissibleTipBanner(
+                    text = stringResource(R.string.tip_reports_banner),
+                    onOpenGuide = onOpenGuide,
+                    onDismiss = onDismissTip
+                )
+            }
+        }
+
+        if (scopedTxs.isEmpty()) {
+            item(key = "reports_empty") {
+                EmptyStateCard(
+                    title = stringResource(R.string.reports_empty_title),
+                    body = stringResource(R.string.reports_empty_body),
+                    actionLabel = stringResource(R.string.action_log_tx),
+                    onAction = onQuickAdd
+                )
+            }
         }
 
         // Unified Institutional 2x2 Key Metrics Bento Card
@@ -407,6 +444,12 @@ fun AnalyticsScreen(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                     )
                                 }
+                            }
+                            state.insights.movers?.let { moversInsight ->
+                                InsightStrip(
+                                    text = resolveMoversText(moversInsight, baseCurrency, hide),
+                                    tone = moversInsight.tone
+                                )
                             }
                             if (categoryMovers.isNotEmpty()) {
                                 VeloHairline()
@@ -638,6 +681,13 @@ fun AnalyticsScreen(
                                     Text(stringResource(R.string.reports_peak_legend), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
+                            state.insights.heatmap?.let { heatmapInsight ->
+                                Spacer(Modifier.height(6.dp))
+                                InsightStrip(
+                                    text = resolveHeatmapText(heatmapInsight),
+                                    tone = heatmapInsight.tone
+                                )
+                            }
                         }
                     }
                 }
@@ -796,6 +846,13 @@ fun AnalyticsScreen(
                             expenseColor = theme.expenseColor,
                             currency = baseCurrency
                         )
+                        state.insights.cashflow?.let { cfInsight ->
+                            Spacer(Modifier.height(12.dp))
+                            InsightStrip(
+                                text = resolveCashflowText(cfInsight, baseCurrency, hide),
+                                tone = cfInsight.tone
+                            )
+                        }
                     }
                 }
             }
@@ -878,6 +935,18 @@ fun AnalyticsScreen(
                                 onSelectIndex = { selectedLineIdx = it },
                                 lineColor = MaterialTheme.colorScheme.primary
                             )
+                            val dynamicNwInsight = remember(state.netWorthHistory, activeIdx) {
+                                InsightEngine.computeNetWorth(
+                                    state.netWorthHistory.take(activeIdx + 1).map { it.balance }
+                                )
+                            }
+                            dynamicNwInsight?.let { nwInsight ->
+                                Spacer(Modifier.height(12.dp))
+                                InsightStrip(
+                                    text = resolveNetWorthText(nwInsight, baseCurrency, hide),
+                                    tone = nwInsight.tone
+                                )
+                            }
                         }
                     }
                 }

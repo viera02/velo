@@ -122,6 +122,7 @@ fun SettingsScreen(
     onSelectCurrency: (String) -> Unit = {},
     onSelectLanguage: (String) -> Unit = {},
     onOpenSetupGuide: () -> Unit = {},
+    onOpenFeatureGuide: () -> Unit = {},
     onSetPin: (String) -> Unit,
     onSetBiometric: (Boolean) -> Unit,
     onSetAutoApprove: (Boolean) -> Unit,
@@ -335,6 +336,29 @@ fun SettingsScreen(
                             Text(stringResource(R.string.settings_rerun_intro), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                             Text(
                                 stringResource(R.string.settings_rerun_intro_sub),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    VeloHairline(insetStart = 16.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenFeatureGuide() }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(stringResource(R.string.settings_feature_guide), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(
+                                stringResource(R.string.settings_feature_guide_sub),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -38,10 +38,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.PieChartOutline
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
@@ -91,6 +94,8 @@ import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CategoryBadge
+import com.velo.spend.ui.components.GuideIconButton
+import com.velo.spend.ui.components.InsightStrip
 import com.velo.spend.ui.components.SectionHeader
 import com.velo.spend.ui.components.VeloBrandMark
 import com.velo.spend.ui.components.VeloCard
@@ -98,10 +103,12 @@ import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloMoneyOutlinedField
 import com.velo.spend.ui.components.VeloMoneyText
 import com.velo.spend.ui.components.VeloProgressBar
+import com.velo.spend.ui.components.VeloTonalButton
 import com.velo.spend.ui.components.VeloVerticalHairline
 import com.velo.spend.ui.components.formatCompactMoney
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.components.formatNumberOnly
+import com.velo.spend.ui.components.resolveHomePaceText
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
 import com.velo.spend.ui.viewmodel.WalletWithBalance
@@ -131,7 +138,9 @@ fun DashboardScreen(
     onEditTransaction: (TransactionEntity) -> Unit,
     onSaveWallet: (WalletEntity) -> Unit,
     onReconcileWallet: (WalletEntity, Long, Long) -> Unit,
-    onDeleteWallet: (WalletEntity) -> Unit
+    onDeleteWallet: (WalletEntity) -> Unit,
+    onDismissStarterChecklist: () -> Unit = {},
+    onOpenGuide: () -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
     val ctx = LocalContext.current
@@ -196,7 +205,11 @@ fun DashboardScreen(
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GuideIconButton(onClick = onOpenGuide)
                         Box {
                             IconButton(onClick = onOpenInbox) {
                                 Icon(
@@ -554,6 +567,85 @@ fun DashboardScreen(
                 Spacer(Modifier.height(22.dp))
             }
 
+            // Progressive First-Steps Checklist (fresh installs only, auto-completing & dismissible)
+            if (state.settings.onboardingCompleted && !state.settings.starterChecklistDismissed) {
+                item(key = "starter_checklist") {
+                    val hasBalance = state.wallets.any { it.balance != 0L }
+                    val hasTx = state.transactions.isNotEmpty()
+                    val hasBudget = state.budgets.isNotEmpty()
+                    val doneCount = listOf(hasBalance, hasTx, hasBudget).count { it }
+                    val allDone = doneCount == 3
+                    VeloCard {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.starter_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.starter_progress, doneCount, 3),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onDismissStarterChecklist,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.action_close),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            VeloHairline()
+                            StarterChecklistRow(
+                                label = stringResource(R.string.starter_step_balance),
+                                done = hasBalance,
+                                onClick = {
+                                    val firstWallet = state.wallets.firstOrNull()
+                                    if (firstWallet != null) editingWallet = firstWallet
+                                    else showAddWalletDialog = true
+                                }
+                            )
+                            StarterChecklistRow(
+                                label = stringResource(R.string.starter_step_first_tx),
+                                done = hasTx,
+                                onClick = { onQuickAdd("expense") }
+                            )
+                            StarterChecklistRow(
+                                label = stringResource(R.string.starter_step_budget),
+                                done = hasBudget,
+                                onClick = onOpenPlanning
+                            )
+                            if (allDone) {
+                                VeloTonalButton(
+                                    onClick = onDismissStarterChecklist,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.starter_done_cta),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(22.dp))
+                }
+            }
+
             // Monthly Cashflow Instrument Strip + Pace Caption
             item(key = "cashflow_strip") {
                 VeloCard {
@@ -711,6 +803,13 @@ fun DashboardScreen(
                                     )
                                 }
                             }
+                        }
+                        state.insights.homePace?.let { paceInsight ->
+                            Spacer(Modifier.height(12.dp))
+                            InsightStrip(
+                                text = resolveHomePaceText(paceInsight, baseCurrency, hide),
+                                tone = paceInsight.tone
+                            )
                         }
                     }
                 }
@@ -1785,4 +1884,43 @@ fun formatDayHeader(
             else -> d.format(DateTimeFormatter.ofPattern(fullPat, locale))
         }
     }.getOrDefault(dateIso)
+}
+
+@Composable
+private fun StarterChecklistRow(
+    label: String,
+    done: Boolean,
+    onClick: () -> Unit
+) {
+    val theme = LocalVeloTheme.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (done) theme.incomeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(19.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (!done) {
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
 }

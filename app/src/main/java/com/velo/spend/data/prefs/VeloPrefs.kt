@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -31,7 +32,9 @@ data class AppSettings(
     val lastReminderDateIso: String = "",
     val lastWalletId: Long = 0L,
     val seeded: Boolean = false,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val starterChecklistDismissed: Boolean = false,
+    val dismissedTips: Set<String> = emptySet()
 )
 
 class VeloPrefs(private val context: Context) {
@@ -54,9 +57,12 @@ class VeloPrefs(private val context: Context) {
         val LAST_WALLET_ID = longPreferencesKey("last_wallet_id")
         val SEEDED = booleanPreferencesKey("seeded_v1")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed_v1")
+        val STARTER_CHECKLIST_DISMISSED = booleanPreferencesKey("starter_checklist_dismissed_v1")
+        val DISMISSED_TIPS = stringSetPreferencesKey("dismissed_tips_v1")
     }
 
     val settingsFlow: Flow<AppSettings> = context.veloDataStore.data.map { p ->
+        val alreadyOnboarded = p[Keys.ONBOARDING_COMPLETED] ?: (p[Keys.SEEDED] ?: false)
         AppSettings(
             themeKey = p[Keys.THEME] ?: "obsidian_emerald",
             appIconKey = p[Keys.APP_ICON] ?: "wallet",
@@ -75,7 +81,9 @@ class VeloPrefs(private val context: Context) {
             lastReminderDateIso = p[Keys.LAST_REMINDER_DATE] ?: "",
             lastWalletId = p[Keys.LAST_WALLET_ID] ?: 0L,
             seeded = p[Keys.SEEDED] ?: false,
-            onboardingCompleted = p[Keys.ONBOARDING_COMPLETED] ?: (p[Keys.SEEDED] ?: false)
+            onboardingCompleted = alreadyOnboarded,
+            starterChecklistDismissed = p[Keys.STARTER_CHECKLIST_DISMISSED] ?: alreadyOnboarded,
+            dismissedTips = p[Keys.DISMISSED_TIPS] ?: emptySet()
         )
     }
 
@@ -145,6 +153,17 @@ class VeloPrefs(private val context: Context) {
         context.veloDataStore.edit { it[Keys.SEEDED] = true }
     }
 
+    suspend fun setStarterChecklistDismissed(dismissed: Boolean) {
+        context.veloDataStore.edit { it[Keys.STARTER_CHECKLIST_DISMISSED] = dismissed }
+    }
+
+    suspend fun dismissFeatureTip(tipId: String) {
+        context.veloDataStore.edit { prefs ->
+            val current = prefs[Keys.DISMISSED_TIPS] ?: emptySet()
+            prefs[Keys.DISMISSED_TIPS] = current + tipId
+        }
+    }
+
     suspend fun completeOnboarding(
         currency: String,
         languageTag: String,
@@ -153,12 +172,16 @@ class VeloPrefs(private val context: Context) {
         paydayDay: Int
     ) {
         context.veloDataStore.edit {
+            val wasSeeded = it[Keys.SEEDED] ?: false
             it[Keys.CURRENCY] = currency.uppercase()
             it[Keys.LANGUAGE_TAG] = languageTag
             it[Keys.THEME] = themeKey
             it[Keys.PAYDAY_CYCLE_ENABLED] = paydayEnabled
             it[Keys.PAYDAY_DAY] = paydayDay.coerceIn(1, 28)
             it[Keys.ONBOARDING_COMPLETED] = true
+            if (!wasSeeded && it[Keys.STARTER_CHECKLIST_DISMISSED] == null) {
+                it[Keys.STARTER_CHECKLIST_DISMISSED] = false
+            }
         }
     }
 }

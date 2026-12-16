@@ -55,6 +55,9 @@ import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.localizedCategoryName
+import com.velo.spend.ui.components.DismissibleTipBanner
+import com.velo.spend.ui.components.EmptyStateCard
+import com.velo.spend.ui.components.GuideIconButton
 import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloMoneyText
@@ -71,7 +74,10 @@ fun TransactionsScreen(
     onClearCategoryFilter: () -> Unit = {},
     onSelectMonth: (String) -> Unit,
     onShiftMonth: (Long) -> Unit,
-    onEditTransaction: (TransactionEntity) -> Unit
+    onEditTransaction: (TransactionEntity) -> Unit,
+    onQuickAdd: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
+    onDismissTip: () -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
     val ctx = LocalContext.current
@@ -359,49 +365,56 @@ fun TransactionsScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        // Borderless Recessed Search Well
+        // Borderless Recessed Search Well + Guide Button
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(theme.recessedSurface)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                Icons.Rounded.Search,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(modifier = Modifier.weight(1f)) {
-                if (query.isEmpty()) {
-                    Text(
-                        stringResource(R.string.ledger_search_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(theme.recessedSurface)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(modifier = Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text(
+                            stringResource(R.string.ledger_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        )
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (query.isNotEmpty()) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_clear),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { query = "" }
+                    )
+                }
             }
-            if (query.isNotEmpty()) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.cd_clear),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clickable { query = "" }
-                )
-            }
+            GuideIconButton(onClick = onOpenGuide)
         }
 
         Spacer(Modifier.height(8.dp))
@@ -507,6 +520,15 @@ fun TransactionsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        if ("ledger" !in state.settings.dismissedTips) {
+            DismissibleTipBanner(
+                text = stringResource(R.string.tip_ledger_banner),
+                onOpenGuide = onOpenGuide,
+                onDismiss = onDismissTip
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+
         // Unified Day-Grouped Ledger
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -515,22 +537,28 @@ fun TransactionsScreen(
         ) {
             if (groupedByDay.isEmpty()) {
                 item(key = "empty") {
-                    VeloCard {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(stringResource(R.string.ledger_empty_title), style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                stringResource(R.string.ledger_empty_sub),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    val hasFilters = query.isNotBlank() || typeFilter != "all" || walletFilterId != null || categoryFilter != null
+                    EmptyStateCard(
+                        title = stringResource(
+                            if (hasFilters) R.string.ledger_empty_title else R.string.ledger_empty_fresh_title
+                        ),
+                        body = stringResource(
+                            if (hasFilters) R.string.ledger_empty_sub else R.string.ledger_empty_fresh_body
+                        ),
+                        actionLabel = stringResource(
+                            if (hasFilters) R.string.ledger_clear_filters else R.string.action_log_tx
+                        ),
+                        onAction = {
+                            if (hasFilters) {
+                                query = ""
+                                typeFilter = "all"
+                                walletFilterId = null
+                                onClearCategoryFilter()
+                            } else {
+                                onQuickAdd()
+                            }
                         }
-                    }
+                    )
                 }
             }
             groupedByDay.forEach { (dateIso, dayTxs) ->

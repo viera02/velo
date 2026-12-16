@@ -72,6 +72,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.util.LocaleHelper
+import com.velo.spend.ui.components.FeatureGuideSheet
+import com.velo.spend.ui.components.GuideSection
 import com.velo.spend.ui.screens.AddTransactionSheet
 import com.velo.spend.ui.screens.AnalyticsScreen
 import com.velo.spend.ui.screens.DashboardScreen
@@ -150,7 +152,7 @@ class MainActivity : FragmentActivity() {
                                 viewModel.setLanguageTag(tag)
                                 LocaleHelper.applyLanguage(this@MainActivity, tag, this@MainActivity)
                             },
-                            onComplete = { currency, languageTag, themeKey, paydayEnabled, paydayDay ->
+                            onComplete = { currency, languageTag, themeKey, paydayEnabled, paydayDay, initialBank, initialCash ->
                                 previewThemeOverride = null
                                 showSetupGuideRevisit = false
                                 viewModel.completeOnboarding(
@@ -158,7 +160,9 @@ class MainActivity : FragmentActivity() {
                                     languageTag = languageTag,
                                     themeKey = themeKey,
                                     paydayEnabled = paydayEnabled,
-                                    paydayDay = paydayDay
+                                    paydayDay = paydayDay,
+                                    initialBankBalance = initialBank,
+                                    initialCashBalance = initialCash
                                 )
                                 LocaleHelper.applyLanguage(this@MainActivity, languageTag, this@MainActivity)
                             },
@@ -284,6 +288,7 @@ private fun VeloMainScaffold(
     var prefillAlert by remember { mutableStateOf<PendingNotificationEntity?>(null) }
     var prefillCategory by remember { mutableStateOf<String?>(null) }
     var prefillWalletId by remember { mutableStateOf<Long?>(null) }
+    var activeGuideSection by remember { mutableStateOf<GuideSection?>(null) }
 
     fun resetAddSheetState() {
         editingTx = null
@@ -363,7 +368,9 @@ private fun VeloMainScaffold(
                     },
                     onSaveWallet = viewModel::saveWallet,
                     onReconcileWallet = viewModel::reconcileWalletBalance,
-                    onDeleteWallet = viewModel::deleteWallet
+                    onDeleteWallet = viewModel::deleteWallet,
+                    onDismissStarterChecklist = viewModel::dismissStarterChecklist,
+                    onOpenGuide = { activeGuideSection = GuideSection.HOME }
                 )
                 "tx" -> TransactionsScreen(
                     state = state,
@@ -381,7 +388,15 @@ private fun VeloMainScaffold(
                         resetAddSheetState()
                         editingTx = it
                         showAddSheet = true
-                    }
+                    },
+                    onQuickAdd = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        resetAddSheetState()
+                        addInitialType = "expense"
+                        showAddSheet = true
+                    },
+                    onOpenGuide = { activeGuideSection = GuideSection.LEDGER },
+                    onDismissTip = { viewModel.dismissFeatureTip("ledger") }
                 )
                 "analytics" -> AnalyticsScreen(
                     state = state,
@@ -397,7 +412,15 @@ private fun VeloMainScaffold(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         ledgerCategoryFilter = catName
                         currentTab = "tx"
-                    }
+                    },
+                    onQuickAdd = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        resetAddSheetState()
+                        addInitialType = "expense"
+                        showAddSheet = true
+                    },
+                    onOpenGuide = { activeGuideSection = GuideSection.REPORTS },
+                    onDismissTip = { viewModel.dismissFeatureTip("reports") }
                 )
                 "planning" -> PlanningScreen(
                     state = state,
@@ -419,7 +442,9 @@ private fun VeloMainScaffold(
                     onPayDebt = viewModel::recordDebtPayment,
                     onSaveGoal = viewModel::saveGoal,
                     onDeleteGoal = viewModel::deleteGoal,
-                    onContributeGoal = viewModel::contributeGoal
+                    onContributeGoal = viewModel::contributeGoal,
+                    onOpenGuide = { activeGuideSection = GuideSection.PLAN },
+                    onDismissTip = { viewModel.dismissFeatureTip("plan") }
                 )
                 "settings" -> SettingsScreen(
                     state = state,
@@ -443,6 +468,7 @@ private fun VeloMainScaffold(
                         onApplyLanguage(tag)
                     },
                     onOpenSetupGuide = onOpenSetupGuide,
+                    onOpenFeatureGuide = { activeGuideSection = GuideSection.MORE },
                     onSetPin = { pin ->
                         if (pin.isNotEmpty()) onSecurityConfigured()
                         viewModel.setPinCode(pin)
@@ -687,7 +713,43 @@ private fun VeloMainScaffold(
                 resetAddSheetState()
                 showAddSheet = false
             },
-            onAddCategory = viewModel::addCategory
+            onAddCategory = viewModel::addCategory,
+            onOpenGuide = { activeGuideSection = GuideSection.LOGGING },
+            onDismissTip = { viewModel.dismissFeatureTip("entry") }
+        )
+    }
+
+    activeGuideSection?.let { section ->
+        FeatureGuideSheet(
+            initialSection = section,
+            onDismiss = { activeGuideSection = null },
+            onQuickAction = { target ->
+                when (target) {
+                    GuideSection.LOGGING -> {
+                        if (!showAddSheet) {
+                            resetAddSheetState()
+                            addInitialType = "expense"
+                            showAddSheet = true
+                        }
+                    }
+                    GuideSection.REPORTS -> {
+                        showAddSheet = false
+                        currentTab = "analytics"
+                    }
+                    GuideSection.PLAN -> {
+                        showAddSheet = false
+                        currentTab = "planning"
+                    }
+                    GuideSection.MORE -> {
+                        showAddSheet = false
+                        if (currentTab != "settings") {
+                            previousTab = currentTab
+                            currentTab = "settings"
+                        }
+                    }
+                    else -> Unit
+                }
+            }
         )
     }
 }
