@@ -1,9 +1,13 @@
 package com.velo.spend.ui.screens
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -40,7 +44,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -82,6 +88,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.R
 import com.velo.spend.data.model.CategoryEntity
 import com.velo.spend.data.model.PendingNotificationEntity
@@ -91,6 +98,7 @@ import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.localizedCategoryName
+import com.velo.spend.service.BankNotificationListener
 import com.velo.spend.service.VeloReminderManager
 import com.velo.spend.ui.components.CategoryBadge
 import com.velo.spend.ui.components.SectionHeader
@@ -142,15 +150,32 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val theme = LocalVeloTheme.current
     val defaultWalletId = state.wallets.firstOrNull()?.wallet?.id ?: 1L
-    fun checkNotifAccess(): Boolean {
-        val enabled = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners").orEmpty()
-        return enabled.contains(ctx.packageName)
+    fun checkNotifAccess(): Boolean = BankNotificationListener.isAccessGranted(ctx)
+    fun checkBatteryUnrestricted(): Boolean {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(ctx.packageName)
     }
     var notifAccessGranted by remember { mutableStateOf(checkNotifAccess()) }
+    var batteryUnrestricted by remember { mutableStateOf(checkBatteryUnrestricted()) }
+    val listenerConnected by BankNotificationListener.isConnected.collectAsStateWithLifecycle()
+    val appVersionName = remember(ctx) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0)).versionName
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
+            }
+        }.getOrNull().orEmpty().ifBlank { "1.2.0" }
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notifAccessGranted = checkNotifAccess()
+                batteryUnrestricted = checkBatteryUnrestricted()
+                if (notifAccessGranted) {
+                    BankNotificationListener.ensureConnectedOrRecover(ctx)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -172,6 +197,7 @@ fun SettingsScreen(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showClearAlertsConfirm by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
+    var showObtainiumDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var creatingNewCategory by remember { mutableStateOf(false) }
     var pendingRestoreRawJson by remember { mutableStateOf<String?>(null) }
@@ -525,8 +551,19 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(stringResource(R.string.settings_listener_status), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            val amberWarning = Color(0xFFF59E0B)
+                            val statusColor = when {
+                                notifAccessGranted && listenerConnected -> theme.incomeColor
+                                notifAccessGranted -> amberWarning
+                                else -> theme.expenseColor
+                            }
+                            val statusText = when {
+                                notifAccessGranted && listenerConnected -> stringResource(R.string.settings_listener_connected)
+                                notifAccessGranted -> stringResource(R.string.settings_listener_paused)
+                                else -> stringResource(R.string.settings_listener_disabled)
+                            }
                             Surface(
-                                color = (if (notifAccessGranted) theme.incomeColor else theme.expenseColor).copy(alpha = 0.14f),
+                                color = statusColor.copy(alpha = 0.14f),
                                 shape = CircleShape
                             ) {
                                 Row(
@@ -535,11 +572,11 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = stringResource(if (notifAccessGranted) R.string.settings_listener_connected else R.string.settings_listener_disabled),
+                                        text = statusText,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (notifAccessGranted) theme.incomeColor else theme.expenseColor
+                                        color = statusColor
                                     )
-                                    if (notifAccessGranted) {
+                                    if (notifAccessGranted && listenerConnected) {
                                         Icon(
                                             Icons.Rounded.Check,
                                             contentDescription = null,
@@ -551,9 +588,13 @@ fun SettingsScreen(
                             }
                         }
                         Text(
-                            stringResource(R.string.settings_autocapture_hint),
+                            text = when {
+                                notifAccessGranted && !listenerConnected -> stringResource(R.string.settings_listener_paused_hint)
+                                notifAccessGranted && !batteryUnrestricted -> stringResource(R.string.settings_battery_hint)
+                                else -> stringResource(R.string.settings_autocapture_hint)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (notifAccessGranted && !listenerConnected) Color(0xFFF59E0B) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -573,8 +614,50 @@ fun SettingsScreen(
                                 )
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             if (notifAccessGranted) {
+                                if (!listenerConnected) {
+                                    VeloTonalButton(
+                                        onClick = {
+                                            BankNotificationListener.forceReconnect(ctx)
+                                            Toast.makeText(ctx, ctx.getString(R.string.toast_listener_reconnecting), Toast.LENGTH_SHORT).show()
+                                        },
+                                        accent = true
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(stringResource(R.string.settings_listener_reconnect), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                } else {
+                                    VeloTonalButton(
+                                        onClick = {
+                                            BankNotificationListener.syncActiveNow(ctx)
+                                            Toast.makeText(ctx, ctx.getString(R.string.toast_listener_scanned), Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(stringResource(R.string.settings_listener_scan), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                                if (!batteryUnrestricted) {
+                                    VeloTonalButton(
+                                        onClick = {
+                                            runCatching {
+                                                ctx.startActivity(
+                                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                        data = Uri.parse("package:${ctx.packageName}")
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.settings_battery_unrestricted), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
                                 VeloTonalButton(
                                     onClick = { runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
                                 ) { Text(stringResource(R.string.action_manage), style = MaterialTheme.typography.labelMedium) }
@@ -945,6 +1028,111 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // Updates & About (zero-permission browser link + Obtainium)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(stringResource(R.string.settings_section_updates))
+                VeloCard {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_version_label, appVersionName),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_offline_only_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            VeloTonalButton(
+                                onClick = {
+                                    runCatching {
+                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vytr09/velo/releases/latest")))
+                                    }
+                                },
+                                accent = true,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(stringResource(R.string.settings_check_releases), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            VeloTonalButton(
+                                onClick = { showObtainiumDialog = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.settings_obtainium_btn), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showObtainiumDialog) {
+        val repoUrl = "https://github.com/vytr09/velo"
+        AlertDialog(
+            onDismissRequest = { showObtainiumDialog = false },
+            title = { Text(stringResource(R.string.settings_obtainium_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_obtainium_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        color = theme.recessedSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = repoUrl,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("Velo GitHub URL", repoUrl))
+                    Toast.makeText(ctx, ctx.getString(R.string.toast_repo_url_copied), Toast.LENGTH_SHORT).show()
+                    showObtainiumDialog = false
+                }) {
+                    Text(stringResource(R.string.settings_copy_repo_url))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showObtainiumDialog = false
+                    runCatching {
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://obtainium.imranr.dev/")))
+                    }
+                }) {
+                    Text(stringResource(R.string.settings_get_obtainium))
+                }
+            }
+        )
     }
 
     if (showCurrencyPicker) {

@@ -16,6 +16,8 @@ import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.widget.VeloWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +49,7 @@ class VeloRepository(
     val debtsFlow = dao.observeDebts()
     val goalsFlow = dao.observeGoals()
     val pendingNotificationsFlow = dao.observePendingNotifications()
+    private val notificationMutex = Mutex()
 
     suspend fun ensureSeeded(
         initialBankBalance: Long = 0L,
@@ -775,19 +778,34 @@ class VeloRepository(
         dao.updateGoal(goal.copy(savedAmount = goal.savedAmount + amount))
     }
 
-    suspend fun addOrMergePendingNotification(item: PendingNotificationEntity) {
-        // Deduplicate paired pending notifications from the same bank within 2 minutes (e.g. VCB QR receipt + OTT balance alert)
+    suspend fun addOrMergePendingNotification(item: PendingNotificationEntity) = notificationMutex.withLock {
+        // 1. Exact/near-identical timestamp check across ALL statuses (pending/approved/dismissed)
+        // so active-notification sweeps on listener reconnect never resurrect or duplicate an alert.
+        val exactSeen = dao.findAnyNotificationInWindow(
+            pkg = item.appPackage,
+            amount = item.detectedAmount,
+            type = item.detectedType,
+            fromMillis = item.timestampMillis - 2_000L,
+            toMillis = item.timestampMillis + 2_000L
+        )
+        if (exactSeen != null) return@withLock
+
+        // 2. Deduplicate paired pending notifications from the same bank within 2 minutes (e.g. VCB QR receipt + OTT balance alert)
         val windowStart = item.timestampMillis - 120_000L
+        val windowEnd = item.timestampMillis + 120_000L
         val existing = dao.findRecentDuplicateNotification(
             pkg = item.appPackage,
             amount = item.detectedAmount,
             type = item.detectedType,
-            sinceMillis = windowStart
+            fromMillis = windowStart,
+            toMillis = windowEnd
         )
         if (existing != null) {
             // Merge: keep whichever has the cleaner merchant title & more specific category
             val betterTitle = when {
-                existing.rawTitle.isNotBlank() && !existing.rawTitle.contains("Biến động", ignoreCase = true) -> existing.rawTitle
+                existing.rawTitle.isNotBlank() &&
+                    !existing.rawTitle.contains("Biến động", ignoreCase = true) &&
+                    !existing.rawTitle.contains("Thông báo VCB", ignoreCase = true) -> existing.rawTitle
                 item.rawTitle.isNotBlank() -> item.rawTitle
                 else -> existing.rawTitle
             }
@@ -803,19 +821,29 @@ class VeloRepository(
                     suggestedCategory = betterCategory
                 )
             )
-            return
+            return@withLock
         }
+
+        // Also skip paired notifications if the first one was already approved or dismissed within 2 minutes
+        val recentProcessed = dao.findAnyNotificationInWindow(
+            pkg = item.appPackage,
+            amount = item.detectedAmount,
+            type = item.detectedType,
+            fromMillis = windowStart,
+            toMillis = windowEnd
+        )
+        if (recentProcessed != null) return@withLock
 
         val settings = prefs.getSettingsOnce()
         if (settings.autoApproveNotifications) {
-            // Also deduplicate paired auto-approved alerts arriving within 30 seconds
             val recentApproved = dao.findRecentApprovedNotification(
                 pkg = item.appPackage,
                 amount = item.detectedAmount,
                 type = item.detectedType,
-                sinceMillis = item.timestampMillis - 30_000L
+                fromMillis = windowStart,
+                toMillis = windowEnd
             )
-            if (recentApproved != null) return
+            if (recentApproved != null) return@withLock
 
             val wallets = dao.getWalletsOnce()
             val matchedWalletId = matchWalletForBank(item.appLabel, wallets)

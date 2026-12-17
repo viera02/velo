@@ -628,4 +628,24 @@
     <string name="guide_more_widget_body">Thêm widget Velo ra màn hình chính để ghi chi tiêu trong một chạm, hoặc đổi giữa 6 chủ đề màu và 5 biểu tượng ứng dụng trong Tùy chỉnh.</string>
     <string name="guide_more_backup_title">Khóa ứng dụng và sao lưu dữ liệu</string>
     <string name="guide_more_backup_body">Khóa Velo bằng sinh trắc học hoặc mã PIN 4 số, và xuất bản sao lưu JSON đầy đủ hoặc file CSV bất cứ lúc nào trong Tùy chỉnh.</string>
+
+    <!-- Bank Listener Reliability & Offline Updates -->
+    <string name="settings_listener_paused">Hệ thống tạm dừng</string>
+    <string name="settings_listener_paused_hint">Android đã dừng dịch vụ nền. Chạm Kết nối lại hoặc đặt Pin ở mức Không hạn chế để không bỏ lỡ thông báo ngân hàng.</string>
+    <string name="settings_listener_reconnect">Kết nối lại</string>
+    <string name="settings_listener_scan">Quét thông báo</string>
+    <string name="settings_battery_unrestricted">Pin: Không hạn chế</string>
+    <string name="settings_battery_hint">Trên Samsung và Android 13+, hãy đặt Pin là Không hạn chế trong Thông tin ứng dụng để không bị lỡ thông báo khi chạy nền.</string>
+    <string name="toast_listener_reconnecting">Đang kết nối lại dịch vụ thông báo…</string>
+    <string name="toast_listener_scanned">Đã kiểm tra các thông báo ngân hàng hiện có</string>
+    <string name="settings_section_updates">Cập nhật &amp; Giới thiệu</string>
+    <string name="settings_version_label">Velo v%1$s</string>
+    <string name="settings_offline_only_hint">Hoàn toàn ngoại tuyến. Velo không có quyền truy cập internet và không gửi dữ liệu ra ngoài.</string>
+    <string name="settings_check_releases">Bản phát hành GitHub</string>
+    <string name="settings_obtainium_btn">Tự động cập nhật</string>
+    <string name="settings_obtainium_title">Cập nhật tự động qua Obtainium</string>
+    <string name="settings_obtainium_body">Velo chạy ngoại tuyến và không xin quyền internet. Để nhận bản cập nhật tự động từ GitHub Releases, hãy dán đường dẫn kho mã nguồn Velo vào ứng dụng Obtainium.</string>
+    <string name="settings_copy_repo_url">Sao chép link repo</string>
+    <string name="settings_get_obtainium">Tải Obtainium</string>
+    <string name="toast_repo_url_copied">Đã sao chép đường dẫn GitHub</string>
 </resources>

@@ -628,4 +628,24 @@
     <string name="guide_more_widget_body">Add the Velo home-screen widget for one-tap logging, and switch between 6 themes or 5 launcher icons in Preferences.</string>
     <string name="guide_more_backup_title">App lock and local backups</string>
     <string name="guide_more_backup_body">Protect Velo with Biometrics or a 4-digit PIN, and export full JSON backups or CSV spreadsheets anytime from Preferences.</string>
+
+    <!-- Bank Listener Reliability & Offline Updates -->
+    <string name="settings_listener_paused">Paused by system</string>
+    <string name="settings_listener_paused_hint">Android stopped the background service. Tap Reconnect or set Battery to Unrestricted so bank alerts stay active.</string>
+    <string name="settings_listener_reconnect">Reconnect</string>
+    <string name="settings_listener_scan">Scan alerts</string>
+    <string name="settings_battery_unrestricted">Battery: Unrestricted</string>
+    <string name="settings_battery_hint">On Samsung and Android 13+, set Battery to Unrestricted in App Info so alerts are not missed in the background.</string>
+    <string name="toast_listener_reconnecting">Reconnecting to bank alerts…</string>
+    <string name="toast_listener_scanned">Checked active notifications for bank alerts</string>
+    <string name="settings_section_updates">Updates &amp; About</string>
+    <string name="settings_version_label">Velo v%1$s</string>
+    <string name="settings_offline_only_hint">Offline only. Velo has no internet permission and never sends data online.</string>
+    <string name="settings_check_releases">GitHub Releases</string>
+    <string name="settings_obtainium_btn">Auto-update</string>
+    <string name="settings_obtainium_title">Automatic updates via Obtainium</string>
+    <string name="settings_obtainium_body">Velo stays offline with no internet permission. To get automatic updates from GitHub Releases, add this repository URL inside Obtainium (open-source Android updater).</string>
+    <string name="settings_copy_repo_url">Copy Repo URL</string>
+    <string name="settings_get_obtainium">Get Obtainium</string>
+    <string name="toast_repo_url_copied">Copied GitHub repo URL</string>
 </resources>

@@ -192,20 +192,46 @@ interface VeloDao {
     @Query("SELECT * FROM pending_notifications WHERE status = 'pending' ORDER BY timestampMillis DESC")
     fun observePendingNotifications(): Flow<List<PendingNotificationEntity>>
 
-    @Query("SELECT * FROM pending_notifications WHERE status = 'pending' AND appPackage = :pkg AND detectedAmount = :amount AND detectedType = :type AND timestampMillis >= :sinceMillis ORDER BY timestampMillis DESC LIMIT 1")
+    @Query(
+        "SELECT * FROM pending_notifications " +
+            "WHERE appPackage = :pkg AND detectedAmount = :amount AND detectedType = :type " +
+            "AND timestampMillis BETWEEN :fromMillis AND :toMillis " +
+            "ORDER BY timestampMillis DESC LIMIT 1"
+    )
+    suspend fun findAnyNotificationInWindow(
+        pkg: String,
+        amount: Long,
+        type: String,
+        fromMillis: Long,
+        toMillis: Long
+    ): PendingNotificationEntity?
+
+    @Query(
+        "SELECT * FROM pending_notifications " +
+            "WHERE status = 'pending' AND appPackage = :pkg AND detectedAmount = :amount AND detectedType = :type " +
+            "AND timestampMillis BETWEEN :fromMillis AND :toMillis " +
+            "ORDER BY timestampMillis DESC LIMIT 1"
+    )
     suspend fun findRecentDuplicateNotification(
         pkg: String,
         amount: Long,
         type: String,
-        sinceMillis: Long
+        fromMillis: Long,
+        toMillis: Long
     ): PendingNotificationEntity?
 
-    @Query("SELECT * FROM pending_notifications WHERE status = 'approved' AND appPackage = :pkg AND detectedAmount = :amount AND detectedType = :type AND timestampMillis >= :sinceMillis ORDER BY timestampMillis DESC LIMIT 1")
+    @Query(
+        "SELECT * FROM pending_notifications " +
+            "WHERE status = 'approved' AND appPackage = :pkg AND detectedAmount = :amount AND detectedType = :type " +
+            "AND timestampMillis BETWEEN :fromMillis AND :toMillis " +
+            "ORDER BY timestampMillis DESC LIMIT 1"
+    )
     suspend fun findRecentApprovedNotification(
         pkg: String,
         amount: Long,
         type: String,
-        sinceMillis: Long
+        fromMillis: Long,
+        toMillis: Long
     ): PendingNotificationEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

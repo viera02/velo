@@ -207,8 +207,9 @@ object VeloReminderManager {
 class VeloReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action == Intent.ACTION_BOOT_COMPLETED) {
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             VeloReminderManager.scheduleDailyCheck(context)
+            BankNotificationListener.requestRebindIfPermitted(context)
         }
         if (action == VeloReminderManager.ACTION_DAILY_CHECK || action == Intent.ACTION_BOOT_COMPLETED) {
             val pendingResult = goAsync()

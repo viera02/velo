@@ -47,6 +47,8 @@ Velo is a local Android expense and cashflow tracker with no `INTERNET` permissi
 
 Grab the latest signed Android APK from the [Releases](https://github.com/vytr09/velo/releases/latest) page (Android 8.0 or newer). Each release includes a SHA-256 checksum for verification.
 
+To get automatic updates while keeping Velo offline (zero `INTERNET` permission), install [Obtainium](https://obtainium.imranr.dev/) and add `https://github.com/vytr09/velo` as an app source. Upgrading from a previous signed release keeps all local data intact.
+
 ## Features
 
 ### Accounts and liquidity

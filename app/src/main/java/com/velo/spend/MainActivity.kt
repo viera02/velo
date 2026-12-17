@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.util.LocaleHelper
+import com.velo.spend.service.BankNotificationListener
 import com.velo.spend.ui.components.FeatureGuideSheet
 import com.velo.spend.ui.components.GuideSection
 import com.velo.spend.ui.screens.AddTransactionSheet
@@ -108,6 +109,7 @@ class MainActivity : FragmentActivity() {
         if (lastBackgroundMillis > 0L && System.currentTimeMillis() - lastBackgroundMillis > 60_000L) {
             relockEpoch.value += 1
         }
+        BankNotificationListener.ensureConnectedOrRecover(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

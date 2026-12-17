@@ -1,5 +1,6 @@
 package com.velo.spend.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,14 +46,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.R
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.util.localizedCategoryName
+import com.velo.spend.service.BankNotificationListener
 import com.velo.spend.ui.components.VeloCard
+import com.velo.spend.ui.components.VeloTonalButton
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
@@ -66,8 +73,17 @@ fun PendingAlertsSheet(
     onDismissItem: (PendingNotificationEntity) -> Unit,
     onDismissAll: () -> Unit
 ) {
+    val ctx = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showClearAllConfirm by remember { mutableStateOf(false) }
+    val listenerConnected by BankNotificationListener.isConnected.collectAsStateWithLifecycle()
+    val notifAccessGranted = remember(ctx) { BankNotificationListener.isAccessGranted(ctx) }
+
+    LaunchedEffect(Unit) {
+        if (notifAccessGranted) {
+            BankNotificationListener.ensureConnectedOrRecover(ctx)
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -123,6 +139,26 @@ fun PendingAlertsSheet(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (notifAccessGranted) {
+                            Spacer(Modifier.height(14.dp))
+                            VeloTonalButton(
+                                onClick = {
+                                    val synced = BankNotificationListener.syncActiveNow(ctx)
+                                    val msg = if (synced) R.string.toast_listener_scanned else R.string.toast_listener_reconnecting
+                                    Toast.makeText(ctx, ctx.getString(msg), Toast.LENGTH_SHORT).show()
+                                },
+                                accent = !listenerConnected
+                            ) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    stringResource(
+                                        if (listenerConnected) R.string.settings_listener_scan else R.string.settings_listener_reconnect
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(24.dp))
