@@ -45,7 +45,7 @@ data class ReleaseInfo(
  */
 object AppUpdateChecker {
 
-    const val REPO_OWNER = "vytr09"
+    const val REPO_OWNER = "viera02"
     const val REPO_NAME = "velo"
     const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
     const val RELEASES_WEB_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest"

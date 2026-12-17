@@ -3,8 +3,8 @@
   <h1>Velo</h1>
   <p>Local-first personal finance and cashflow tracker for Android, built with Jetpack Compose.</p>
   <p>
-    <a href="https://github.com/vytr09/velo/releases/latest"><img src="https://img.shields.io/github/v/release/vytr09/velo?style=flat&label=Download%20APK&color=2BB67D" alt="Download APK" /></a>
-    <a href="https://github.com/vytr09/velo/actions/workflows/ci.yml"><img src="https://github.com/vytr09/velo/actions/workflows/ci.yml/badge.svg?branch=main" alt="Android CI" /></a>
+    <a href="https://github.com/viera02/velo/releases/latest"><img src="https://img.shields.io/github/v/release/viera02/velo?style=flat&label=Download%20APK&color=2BB67D" alt="Download APK" /></a>
+    <a href="https://github.com/viera02/velo/actions/workflows/ci.yml"><img src="https://github.com/viera02/velo/actions/workflows/ci.yml/badge.svg?branch=main" alt="Android CI" /></a>
     <a href="#privacy--security"><img src="https://img.shields.io/badge/Data-On--Device-1F2937?style=flat" alt="Data On-Device" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=flat" alt="MIT License" /></a>
     <br />
@@ -45,11 +45,11 @@ Velo is a local-first Android expense and cashflow tracker where your balances, 
 
 ## Download
 
-Grab the latest signed Android APK from the [Releases](https://github.com/vytr09/velo/releases/latest) page (Android 8.0 or newer). Each release includes a SHA-256 checksum for verification.
+Grab the latest signed Android APK from the [Releases](https://github.com/viera02/velo/releases/latest) page (Android 8.0 or newer). Each release includes a SHA-256 checksum for verification.
 
 Starting with `v1.2.2`, Velo includes a built-in GitHub Releases updater in Preferences (with optional background checks on launch) that downloads, verifies the SHA-256 checksum, and installs new APKs in place while keeping your local data intact.
 
-If you prefer a strictly offline build with no `INTERNET` permission at all, [v1.2.1](https://github.com/vytr09/velo/releases/tag/v1.2.1) remains available on the Releases page.
+If you prefer a strictly offline build with no `INTERNET` permission at all, [v1.2.1](https://github.com/viera02/velo/releases/tag/v1.2.1) remains available on the Releases page.
 
 ## Features
 
@@ -203,7 +203,7 @@ app/src/main/java/com/velo/spend/
 ### Clone and build
 
 ```bash
-git clone https://github.com/vytr09/velo.git
+git clone https://github.com/viera02/velo.git
 cd velo
 
 # Build debug APK
@@ -238,8 +238,8 @@ Without `keystore.properties`, release builds fall back to the debug signing con
 ## Privacy & security
 
 - All financial data stays on the phone in the private Room database (`velo_spend.db`) and DataStore preferences until you export a JSON snapshot or CSV file yourself. Velo sends no telemetry, analytics, or crash logs.
-- Starting in `v1.2.2`, Velo requests `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for the built-in GitHub Releases updater (`api.github.com/repos/vytr09/velo/releases/latest` and GitHub release APK downloads, verified against SHA-256 before installing). You can disable background update checks in Preferences.
-- Need a strictly offline build with no `INTERNET` permission? Use [v1.2.1](https://github.com/vytr09/velo/releases/tag/v1.2.1), the last release shipped without network access.
+- Starting in `v1.2.2`, Velo requests `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for the built-in GitHub Releases updater (`api.github.com/repos/viera02/velo/releases/latest` and GitHub release APK downloads, verified against SHA-256 before installing). You can disable background update checks in Preferences.
+- Need a strictly offline build with no `INTERNET` permission? Use [v1.2.1](https://github.com/viera02/velo/releases/tag/v1.2.1), the last release shipped without network access.
 - `android:allowBackup="false"` keeps Android Auto Backup from uploading the SQLite database or preferences to cloud storage.
 - Declared permissions are `INTERNET` and `REQUEST_INSTALL_PACKAGES` (in-app GitHub Releases updater), `USE_BIOMETRIC` (optional app lock), `POST_NOTIFICATIONS` (local reminders), `RECEIVE_BOOT_COMPLETED` (rescheduling reminders and listener recovery after reboot), and the user-granted `BIND_NOTIFICATION_LISTENER_SERVICE` (optional bank alert capture).
 
