@@ -234,6 +234,34 @@ interface VeloDao {
         toMillis: Long
     ): PendingNotificationEntity?
 
+    @Query(
+        "SELECT * FROM pending_notifications " +
+            "WHERE status = 'pending' AND appPackage != :excludePkg AND detectedAmount = :amount AND detectedType = :type " +
+            "AND timestampMillis BETWEEN :fromMillis AND :toMillis " +
+            "ORDER BY timestampMillis DESC LIMIT 1"
+    )
+    suspend fun findCrossAppPendingNotification(
+        excludePkg: String,
+        amount: Long,
+        type: String,
+        fromMillis: Long,
+        toMillis: Long
+    ): PendingNotificationEntity?
+
+    @Query(
+        "SELECT * FROM pending_notifications " +
+            "WHERE status != 'pending' AND appPackage != :excludePkg AND detectedAmount = :amount AND detectedType = :type " +
+            "AND timestampMillis BETWEEN :fromMillis AND :toMillis " +
+            "ORDER BY timestampMillis DESC LIMIT 1"
+    )
+    suspend fun findCrossAppProcessedNotification(
+        excludePkg: String,
+        amount: Long,
+        type: String,
+        fromMillis: Long,
+        toMillis: Long
+    ): PendingNotificationEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPendingNotification(item: PendingNotificationEntity): Long
 

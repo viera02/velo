@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -43,10 +44,13 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -72,12 +77,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.util.AppUpdateManager
+import com.velo.spend.data.util.BalanceSyncHelper
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.UpdateState
 import com.velo.spend.service.BankNotificationListener
 import com.velo.spend.ui.components.AppUpdateDialog
 import com.velo.spend.ui.components.FeatureGuideSheet
 import com.velo.spend.ui.components.GuideSection
+import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.screens.AddTransactionSheet
 import com.velo.spend.ui.screens.AnalyticsScreen
 import com.velo.spend.ui.screens.DashboardScreen
@@ -288,6 +295,7 @@ private fun VeloMainScaffold(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by AppUpdateManager.state.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     val theme = LocalVeloTheme.current
     val haptic = LocalHapticFeedback.current
     var currentTab by rememberSaveable { mutableStateOf("home") }
@@ -302,6 +310,7 @@ private fun VeloMainScaffold(
     var prefillCategory by remember { mutableStateOf<String?>(null) }
     var prefillWalletId by remember { mutableStateOf<Long?>(null) }
     var activeGuideSection by remember { mutableStateOf<GuideSection?>(null) }
+    var pendingStaleAdjCleanup by remember { mutableStateOf<BalanceSyncHelper.StaleAdjustmentMatch?>(null) }
 
     LaunchedEffect(state.settingsLoaded, state.settings.autoCheckUpdates) {
         if (state.settingsLoaded && state.settings.autoCheckUpdates) {
@@ -461,7 +470,9 @@ private fun VeloMainScaffold(
                     onLogRecurring = viewModel::logRecurringNow,
                     onSaveDebt = viewModel::saveDebt,
                     onDeleteDebt = viewModel::deleteDebt,
-                    onPayDebt = viewModel::recordDebtPayment,
+                    onPayDebt = { debt, amount, walletId, dateIso ->
+                        viewModel.recordDebtPayment(debt, amount, walletId, dateIso)
+                    },
                     onSaveGoal = viewModel::saveGoal,
                     onDeleteGoal = viewModel::deleteGoal,
                     onContributeGoal = viewModel::contributeGoal,
@@ -506,10 +517,18 @@ private fun VeloMainScaffold(
                         }
                     },
                     onSetAutoApprove = viewModel::setAutoApproveNotif,
+                    onSetBankPackageEnabled = viewModel::setBankPackageEnabled,
+                    onAddLogEntryAsDraft = viewModel::addCaptureLogEntryAsDraft,
                     onSetPaydayCycle = viewModel::setPaydayCycle,
                     onSetRemindersEnabled = viewModel::setRemindersEnabled,
                     onSimulateNotif = viewModel::simulateBankNotification,
                     onApproveNotif = viewModel::approveNotification,
+                    onApproveNotifAsTransfer = viewModel::approveNotificationAsTransfer,
+                    onApproveNotifAsDebt = viewModel::approveNotificationAsDebt,
+                    onApproveNotifAsBill = viewModel::approveNotificationAsBill,
+                    onSyncWalletBalance = viewModel::reconcileWalletBalance,
+                    onMoveTransaction = viewModel::moveTransactionToWallet,
+                    onDeleteTransaction = viewModel::deleteTransaction,
                     onEditNotifInQuickEntry = { alert, cat, wId ->
                         editingTx = null
                         prefillAlert = alert
@@ -687,6 +706,29 @@ private fun VeloMainScaffold(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.approveNotification(alert, cat, wId, cleanNote)
             },
+            onApproveAsTransfer = { alert, fromId, toId, cleanNote ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.approveNotificationAsTransfer(alert, fromId, toId, cleanNote)
+            },
+            onLinkTransferPair = { out, inc, fromId, toId, note ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.linkNotificationsAsTransfer(out, inc, fromId, toId, note)
+            },
+            onApproveAsDebt = { alert, debt, wId ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.approveNotificationAsDebt(alert, debt, wId)
+            },
+            onApproveAsBill = { alert, bill, wId ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.approveNotificationAsBill(alert, bill, wId)
+            },
+            onApproveAll = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.approveAllPendingNotifications()
+            },
+            onSyncWalletBalance = viewModel::reconcileWalletBalance,
+            onMoveTransaction = viewModel::moveTransactionToWallet,
+            onDeleteTransaction = viewModel::deleteTransaction,
             onEditInQuickEntry = { alert, cat, wId ->
                 showInboxSheet = false
                 editingTx = null
@@ -697,6 +739,7 @@ private fun VeloMainScaffold(
                 showAddSheet = true
             },
             onDismissItem = viewModel::dismissNotification,
+            onRestoreItem = viewModel::restoreNotification,
             onDismissAll = viewModel::dismissAllNotifications
         )
     }
@@ -715,6 +758,7 @@ private fun VeloMainScaffold(
             },
             onSave = { tx, feeAmount ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                val priorTx = editingTx
                 if (tx.type == "transfer" && feeAmount > 0L) {
                     val feeCat = state.categories.firstOrNull {
                         it.name.contains("fee", ignoreCase = true)
@@ -723,6 +767,17 @@ private fun VeloMainScaffold(
                 } else {
                     viewModel.saveTransaction(tx)
                 }
+                if (priorTx != null) {
+                    val staleMatch = BalanceSyncHelper.findStaleAdjustmentAfterChange(
+                        oldTx = priorTx,
+                        newTx = tx,
+                        allTransactions = state.transactions,
+                        walletsById = state.walletsById
+                    )
+                    if (staleMatch != null) {
+                        pendingStaleAdjCleanup = staleMatch
+                    }
+                }
                 prefillAlert?.let { viewModel.dismissNotification(it) }
                 resetAddSheetState()
                 showAddSheet = false
@@ -730,6 +785,15 @@ private fun VeloMainScaffold(
             onDelete = { tx ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 viewModel.deleteTransaction(tx)
+                val staleMatch = BalanceSyncHelper.findStaleAdjustmentAfterChange(
+                    oldTx = tx,
+                    newTx = null,
+                    allTransactions = state.transactions,
+                    walletsById = state.walletsById
+                )
+                if (staleMatch != null) {
+                    pendingStaleAdjCleanup = staleMatch
+                }
                 resetAddSheetState()
                 showAddSheet = false
             },
@@ -743,6 +807,51 @@ private fun VeloMainScaffold(
             onOpenGuide = { activeGuideSection = GuideSection.LOGGING },
             onDismissTip = { viewModel.dismissFeatureTip("entry") }
         )
+    }
+
+    pendingStaleAdjCleanup?.let { match ->
+        val stillExists = state.transactions.any { it.id == match.adjustment.id }
+        if (!stillExists) {
+            pendingStaleAdjCleanup = null
+        } else {
+            val signedAmt = formatMoney(
+                match.adjustmentSignedImpact,
+                match.adjustment.currency,
+                showSign = true
+            )
+            AlertDialog(
+                onDismissRequest = { pendingStaleAdjCleanup = null },
+                title = { Text(stringResource(R.string.sync_cleanup_dialog_title)) },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.sync_cleanup_dialog_body,
+                            signedAmt,
+                            match.walletName,
+                            match.adjustment.dateIso
+                        )
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        viewModel.deleteTransaction(match.adjustment)
+                        pendingStaleAdjCleanup = null
+                        Toast.makeText(
+                            ctx,
+                            ctx.getString(R.string.toast_removed_old_adjustment),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }) {
+                        Text(stringResource(R.string.sync_cleanup_remove_btn))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingStaleAdjCleanup = null }) {
+                        Text(stringResource(R.string.sync_cleanup_keep_btn))
+                    }
+                }
+            )
+        }
     }
 
     if (showUpdateDialog) {

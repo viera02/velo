@@ -37,7 +37,9 @@ data class AppSettings(
     val dismissedTips: Set<String> = emptySet(),
     val autoCheckUpdates: Boolean = true,
     val lastUpdateCheckMillis: Long = 0L,
-    val dismissedUpdateTag: String = ""
+    val dismissedUpdateTag: String = "",
+    val disabledBankPackages: Set<String> = emptySet(),
+    val bankWalletOverrides: Map<String, Long> = emptyMap()
 )
 
 class VeloPrefs(private val context: Context) {
@@ -65,6 +67,8 @@ class VeloPrefs(private val context: Context) {
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates_v1")
         val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis_v1")
         val DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag_v1")
+        val DISABLED_BANK_PACKAGES = stringSetPreferencesKey("disabled_bank_packages_v1")
+        val BANK_WALLET_OVERRIDES = stringSetPreferencesKey("bank_wallet_overrides_v1")
     }
 
     val settingsFlow: Flow<AppSettings> = context.veloDataStore.data.map { p ->
@@ -92,7 +96,9 @@ class VeloPrefs(private val context: Context) {
             dismissedTips = p[Keys.DISMISSED_TIPS] ?: emptySet(),
             autoCheckUpdates = p[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMillis = p[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L,
-            dismissedUpdateTag = p[Keys.DISMISSED_UPDATE_TAG] ?: ""
+            dismissedUpdateTag = p[Keys.DISMISSED_UPDATE_TAG] ?: "",
+            disabledBankPackages = p[Keys.DISABLED_BANK_PACKAGES] ?: emptySet(),
+            bankWalletOverrides = parseBankWalletOverrides(p[Keys.BANK_WALLET_OVERRIDES] ?: emptySet())
         )
     }
 
@@ -183,6 +189,36 @@ class VeloPrefs(private val context: Context) {
 
     suspend fun setDismissedUpdateTag(tag: String) {
         context.veloDataStore.edit { it[Keys.DISMISSED_UPDATE_TAG] = tag }
+    }
+
+    suspend fun setBankPackageEnabled(pkg: String, enabled: Boolean) {
+        context.veloDataStore.edit { prefs ->
+            val current = prefs[Keys.DISABLED_BANK_PACKAGES] ?: emptySet()
+            prefs[Keys.DISABLED_BANK_PACKAGES] = if (enabled) current - pkg else current + pkg
+        }
+    }
+
+    suspend fun setBankWalletOverride(pkg: String, walletId: Long) {
+        if (pkg.isBlank() || walletId <= 0L) return
+        context.veloDataStore.edit { prefs ->
+            val current = parseBankWalletOverrides(prefs[Keys.BANK_WALLET_OVERRIDES] ?: emptySet()).toMutableMap()
+            current[pkg] = walletId
+            prefs[Keys.BANK_WALLET_OVERRIDES] = current.entries.map { "${it.key}=${it.value}" }.toSet()
+        }
+    }
+
+    private fun parseBankWalletOverrides(raw: Set<String>): Map<String, Long> {
+        if (raw.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, Long>(raw.size)
+        for (entry in raw) {
+            val idx = entry.indexOf('=')
+            if (idx > 0) {
+                val pkg = entry.substring(0, idx)
+                val id = entry.substring(idx + 1).toLongOrNull()
+                if (id != null && id > 0L) out[pkg] = id
+            }
+        }
+        return out
     }
 
     suspend fun completeOnboarding(

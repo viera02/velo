@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.velo.spend.R
+import com.velo.spend.data.util.AppUpdateChecker
 import com.velo.spend.data.util.AppUpdateManager
 import com.velo.spend.data.util.InstallLaunchResult
 import com.velo.spend.data.util.ReleaseInfo
@@ -157,6 +158,8 @@ fun AppUpdateDialog(
     val ctx = LocalContext.current
     val theme = LocalVeloTheme.current
     var showPermissionPrompt by remember { mutableStateOf(false) }
+    var showFullNotes by remember(release.tagName) { mutableStateOf(false) }
+    val formattedNotes = remember(release.notes) { AppUpdateChecker.formatReleaseNotes(release.notes) }
 
     val isDownloading = updateState is UpdateState.Downloading && updateState.release.tagName == release.tagName
     val readyPath = (updateState as? UpdateState.ReadyToInstall)
@@ -191,21 +194,59 @@ fun AppUpdateDialog(
                     )
                 }
 
-                if (release.notes.isNotBlank()) {
+                if (!formattedNotes.isEmpty) {
                     Surface(
                         color = theme.recessedSurface,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = release.notes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        Column(
                             modifier = Modifier
-                                .heightIn(max = 220.dp)
+                                .heightIn(max = if (showFullNotes) 260.dp else 210.dp)
                                 .verticalScroll(rememberScrollState())
-                                .padding(12.dp)
-                        )
+                                .padding(horizontal = 13.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_whats_new).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!showFullNotes) {
+                                formattedNotes.shortHighlights.forEach { bullet ->
+                                    UpdateBulletRow(text = bullet)
+                                }
+                            } else {
+                                formattedNotes.sections.forEachIndexed { idx, sec ->
+                                    if (!sec.heading.isNullOrBlank()) {
+                                        if (idx > 0) Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = sec.heading,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    sec.items.forEach { item ->
+                                        UpdateBulletRow(text = item)
+                                    }
+                                }
+                            }
+                            if (formattedNotes.hasMoreDetail) {
+                                Text(
+                                    text = stringResource(
+                                        if (showFullNotes) R.string.update_show_less
+                                        else R.string.update_show_full_notes
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable { showFullNotes = !showFullNotes }
+                                        .padding(vertical = 2.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -326,4 +367,27 @@ fun AppUpdateDialog(
             }
         }
     )
+}
+
+@Composable
+private fun UpdateBulletRow(text: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Box(
+            modifier = Modifier
+                .padding(top = 7.dp)
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+    }
 }

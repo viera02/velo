@@ -228,6 +228,13 @@ fun AddTransactionSheet(
         if (categoryManuallyPicked || type == "transfer") return
         val low = text.trim().lowercase()
         if (low.length < 2) return
+        // 1. Check the user's own learned merchant history first
+        val learned = state.merchantMemory.suggest(text, type)
+        if (learned != null && state.categoriesByName.containsKey(learned.categoryName)) {
+            selectedCategory = learned.categoryName
+            return
+        }
+        // 2. Fallback to static keyword hints for brand-new merchants
         val guess = when {
             type == "income" && listOf("salary", "lương", "pay").any { low.contains(it) } -> "Salary"
             type == "income" -> return
@@ -649,7 +656,11 @@ fun AddTransactionSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (dateIso == LocalDate.now().toString()) stringResource(R.string.date_today) else dateIso.takeLast(5),
+                            text = when (dateIso) {
+                                LocalDate.now().toString() -> stringResource(R.string.date_today)
+                                LocalDate.now().minusDays(1).toString() -> stringResource(R.string.date_yest_short)
+                                else -> dateIso.takeLast(5)
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1

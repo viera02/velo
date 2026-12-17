@@ -76,10 +76,11 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 
 ### Bank notification capture
 
-- An on-device `NotificationListenerService` parses transaction alerts from 15 Vietnamese banks and e-wallets: Vietcombank, Techcombank, MB Bank, BIDV, ACB, TPBank, VPBank, VietinBank, MoMo, ZaloPay, ShopeePay, Timo, Cake, Sacombank, and Google Wallet.
+- An on-device `NotificationListenerService` parses transaction alerts from 15 Vietnamese banks and e-wallets: Vietcombank, Techcombank, MB Bank, BIDV, ACB, TPBank, VPBank, VietinBank, MoMo, ZaloPay, ShopeePay, Timo, Cake, Sacombank, and Google Wallet. You can pause individual apps in Preferences and inspect the last 25 captured or skipped notifications in an on-device activity log.
 - Tiered keyword and settled-transaction checks drop marketing pushes, voucher promos, and other non-transaction alerts.
-- Duplicate alerts for the same transaction (such as a bank push paired with a card or wallet alert) merge within a 2-minute window.
-- Captured alerts match to the corresponding local wallet and wait in a review queue until you confirm them.
+- Duplicate alerts for the same transaction (including Google Wallet taps paired with bank alerts) merge within a 90-second to 2-minute window, and opposite-direction bank alerts for the same amount can be linked as a single transfer.
+- Merchant memory learns categories from your past transactions for both Bank Inbox and Quick Entry, and manual bank-to-wallet choices stick for future alerts.
+- Bank Inbox cards let you edit notes inline, switch between Expense and Transfer, approve matching alerts directly as debt or bill payments, undo accidental dismissals, and reconcile reported bank balances with culprit detection for misplaced entries.
 
 ### Budgets, bills, and spending pace
 
@@ -151,14 +152,18 @@ app/src/main/java/com/velo/spend/
 │   ├── repo/
 │   │   └── VeloRepository.kt        # Data access, backup/restore, CSV export, aggregation helpers
 │   └── util/
+│       ├── AlertPlanMatcher.kt      # Matches bank alerts to active debts and recurring bills
 │       ├── AppIconManager.kt        # Dynamic launcher icon switching via PackageManager
-│       ├── AppUpdateChecker.kt      # Semver comparison & GitHub Releases JSON parser
+│       ├── AppUpdateChecker.kt      # Semver comparison, GitHub parser & release notes formatter
 │       ├── AppUpdateManager.kt      # In-app APK download, SHA-256 check & installer launch
+│       ├── BalanceSyncHelper.kt     # Culprit detection & stale adjustment cleanup for balance sync
+│       ├── BankCaptureLog.kt        # On-device ring buffer of the last 25 bank notifications
 │       ├── BankNotificationParser.kt # On-device parser for 15 bank & e-wallet packages
 │       ├── CategoryLocalization.kt  # Canonical DB category names to localized labels
 │       ├── CurrencyRegistry.kt      # 12 currencies, minor-unit math, FX conversion, presets
 │       ├── InsightEngine.kt         # Deterministic plain-language financial takeaways
 │       ├── LocaleHelper.kt          # Per-app locale switching (API 26 to 35)
+│       ├── MerchantMemory.kt        # On-device category & wallet suggestions from tx history
 │       └── PaydayCycle.kt           # Payday cycle boundaries & Vietnam holiday shifting
 ├── service/
 │   ├── BankNotificationListener.kt  # Self-healing NotificationListenerService + catch-up sweep

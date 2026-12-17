@@ -9,7 +9,12 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import com.velo.spend.VeloApp
 import com.velo.spend.data.model.PendingNotificationEntity
+import com.velo.spend.data.repo.CaptureInsertResult
+import com.velo.spend.data.util.BankCaptureLog
+import com.velo.spend.data.util.BankCaptureLogEntry
 import com.velo.spend.data.util.BankNotificationParser
+import com.velo.spend.data.util.BankParseResult
+import com.velo.spend.data.util.ParseSkipReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,23 +83,70 @@ class BankNotificationListener : NotificationListenerService() {
                 ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
                 ?.joinToString("\n")
                 .orEmpty()
-        if (text.isBlank()) return
+        if (text.isBlank() && title.isBlank()) return
 
-        val parsed = BankNotificationParser.parse(pkg, title, text) ?: return
-        val postTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
         val repo = (application as? VeloApp)?.repository ?: return
-        repo.addOrMergePendingNotification(
-            PendingNotificationEntity(
-                appPackage = parsed.appPackage,
-                appLabel = parsed.appLabel,
-                rawTitle = parsed.title,
-                rawText = parsed.text,
-                detectedType = parsed.detectedType,
-                detectedAmount = parsed.detectedAmount,
-                suggestedCategory = parsed.suggestedCategory,
-                timestampMillis = postTime
-            )
-        )
+        val disabledPackages = runCatching { repo.prefs.getSettingsOnce().disabledBankPackages }.getOrDefault(emptySet())
+        val postTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val isKnownFinanceApp = BankNotificationParser.knownFinancePackages.containsKey(pkg)
+
+        when (val result = BankNotificationParser.parseWithOutcome(pkg, title, text, disabledPackages)) {
+            is BankParseResult.Skipped -> {
+                if (isKnownFinanceApp && result.reason != ParseSkipReason.EMPTY && result.reason != ParseSkipReason.UNKNOWN_APP) {
+                    val outcomeKey = when (result.reason) {
+                        ParseSkipReason.PROMO -> "skipped_promo"
+                        ParseSkipReason.UNSETTLED -> "skipped_unsettled"
+                        ParseSkipReason.NO_AMOUNT -> "skipped_no_amount"
+                        ParseSkipReason.TOO_SMALL -> "skipped_too_small"
+                        ParseSkipReason.DISABLED_APP -> "skipped_disabled"
+                        else -> "skipped_unsettled"
+                    }
+                    BankCaptureLog.record(
+                        applicationContext,
+                        BankCaptureLogEntry(
+                            id = System.nanoTime(),
+                            timestampMillis = postTime,
+                            appPackage = pkg,
+                            appLabel = result.appLabel,
+                            rawTitle = title,
+                            rawText = text,
+                            outcome = outcomeKey
+                        )
+                    )
+                }
+            }
+            is BankParseResult.Captured -> {
+                val parsed = result.parsed
+                val insertOutcome = repo.addOrMergePendingNotification(
+                    PendingNotificationEntity(
+                        appPackage = parsed.appPackage,
+                        appLabel = parsed.appLabel,
+                        rawTitle = parsed.title,
+                        rawText = parsed.text,
+                        detectedType = parsed.detectedType,
+                        detectedAmount = parsed.detectedAmount,
+                        suggestedCategory = parsed.suggestedCategory,
+                        timestampMillis = postTime
+                    )
+                )
+                if (insertOutcome != CaptureInsertResult.DUPLICATE_IGNORED) {
+                    BankCaptureLog.record(
+                        applicationContext,
+                        BankCaptureLogEntry(
+                            id = System.nanoTime(),
+                            timestampMillis = postTime,
+                            appPackage = parsed.appPackage,
+                            appLabel = parsed.appLabel,
+                            rawTitle = parsed.title,
+                            rawText = parsed.text,
+                            outcome = if (insertOutcome == CaptureInsertResult.MERGED) "merged" else "captured",
+                            detectedAmount = parsed.detectedAmount,
+                            detectedType = parsed.detectedType
+                        )
+                    )
+                }
+            }
+        }
     }
 
     companion object {

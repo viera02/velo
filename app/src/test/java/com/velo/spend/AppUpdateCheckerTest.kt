@@ -122,4 +122,45 @@ class AppUpdateCheckerTest {
         """.trimIndent()
         assertNull(AppUpdateChecker.parseReleaseJson(untrustedJson))
     }
+
+    @Test
+    fun formatsGithubMarkdownIntoCleanShortHighlightsAndSections() {
+        val raw = """
+            ## What's changed
+
+            ### Built-in GitHub Releases updater
+            - Added an in-app updater in Preferences (Updates & About) that checks GitHub Releases, downloads the APK with a progress bar, verifies the SHA-256 checksum, and launches the Android installer in place.
+            - Removed the Obtainium setup dialog.
+
+            ### Permissions note
+            Starting with v1.2.2, Velo requests `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly to check releases from `github.com/vytr09/velo`. Your balances stay on your phone.
+
+            If you want a strictly offline build, install [v1.2.1](https://github.com/vytr09/velo/releases/tag/v1.2.1) instead.
+
+            ### Compact Appearance panel
+            - Replaced the **6-row** vertical theme list with a single horizontal swatch bar.
+
+            ### Checksum
+            `velo-v1.2.2.apk` SHA-256:
+            ```text
+            0c5ca5ca41c53fdb471bb8e89010c68c3523d6c979272c4445c4534d8bced5cb
+            ```
+        """.trimIndent()
+
+        val formatted = AppUpdateChecker.formatReleaseNotes(raw)
+        assertEquals(3, formatted.sections.size)
+        assertEquals("Built-in GitHub Releases updater", formatted.sections[0].heading)
+        assertEquals(3, formatted.shortHighlights.size)
+        assertTrue(formatted.hasMoreDetail)
+
+        // Ensure no raw markdown tokens or checksums survive anywhere
+        val allText = (formatted.shortHighlights + formatted.sections.flatMap { it.items }).joinToString("\n")
+        assertFalse(allText.contains("```"))
+        assertFalse(allText.contains("`"))
+        assertFalse(allText.contains("**"))
+        assertFalse(allText.contains("https://"))
+        assertFalse(allText.contains("0c5ca5ca41c53fdb"))
+        assertTrue(allText.contains("v1.2.1"))
+        assertTrue(allText.contains("INTERNET"))
+    }
 }

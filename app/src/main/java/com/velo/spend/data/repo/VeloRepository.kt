@@ -12,8 +12,11 @@ import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.prefs.VeloPrefs
+import com.velo.spend.data.util.BalanceSyncHelper
+import com.velo.spend.data.util.BankNotificationParser
 import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
+import com.velo.spend.data.util.MerchantMemoryIndex
 import com.velo.spend.widget.VeloWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +38,12 @@ data class SnapshotRestoreResult(
     val debts: Int,
     val goals: Int
 )
+
+enum class CaptureInsertResult {
+    INSERTED,
+    MERGED,
+    DUPLICATE_IGNORED
+}
 
 class VeloRepository(
     private val context: Context,
@@ -669,8 +678,8 @@ class VeloRepository(
                 walletId = wallet.id,
                 dateIso = today.toString(),
                 monthIso = today.toString().take(7),
-                note = "Balance adjustment",
-                source = "manual"
+                note = BalanceSyncHelper.ADJUSTMENT_NOTE,
+                source = BalanceSyncHelper.SOURCE_BALANCE_SYNC
             )
         )
         notifyWidgetUpdate()
@@ -733,14 +742,21 @@ class VeloRepository(
 
     suspend fun deleteDebt(debt: DebtEntity) = dao.deleteDebt(debt)
 
-    suspend fun recordDebtPayment(debt: DebtEntity, payAmount: Long, walletId: Long) {
+    suspend fun recordDebtPayment(
+        debt: DebtEntity,
+        payAmount: Long,
+        walletId: Long,
+        dateIso: String = LocalDate.now().toString(),
+        source: String = "manual",
+        timestampMillis: Long = System.currentTimeMillis()
+    ) {
         val remaining = (debt.totalAmount - debt.paidAmount).coerceAtLeast(0L)
         val effectivePay = payAmount.coerceAtMost(remaining)
         if (effectivePay <= 0L) return
         val newPaid = (debt.paidAmount + effectivePay).coerceAtMost(debt.totalAmount)
         val settled = newPaid >= debt.totalAmount
         dao.updateDebt(debt.copy(paidAmount = newPaid, settled = settled))
-        val today = LocalDate.now()
+        val parsedDate = runCatching { LocalDate.parse(dateIso) }.getOrDefault(LocalDate.now())
         val settings = prefs.getSettingsOnce()
         val wallets = dao.getWalletsOnce()
         val targetWallet = wallets.firstOrNull { it.id == walletId } ?: wallets.firstOrNull()
@@ -759,10 +775,11 @@ class VeloRepository(
                 currency = targetCurrency,
                 categoryName = if (debt.direction == "owe_me") "Other Income" else "Repayment",
                 walletId = targetWallet?.id ?: walletId,
-                dateIso = today.toString(),
-                monthIso = today.toString().take(7),
+                dateIso = parsedDate.toString(),
+                monthIso = parsedDate.toString().take(7),
+                timestampMillis = timestampMillis,
                 note = "Debt payment: ${debt.personName}",
-                source = "manual"
+                source = source
             )
         )
         notifyWidgetUpdate()
@@ -778,7 +795,18 @@ class VeloRepository(
         dao.updateGoal(goal.copy(savedAmount = goal.savedAmount + amount))
     }
 
-    suspend fun addOrMergePendingNotification(item: PendingNotificationEntity) = notificationMutex.withLock {
+    suspend fun addOrMergePendingNotification(rawItem: PendingNotificationEntity): CaptureInsertResult = notificationMutex.withLock {
+        // Enrich suggested category from the user's own past approved/manual transaction history
+        val validCats = dao.getCategoriesOnce().map { it.name }.toSet()
+        val memory = MerchantMemoryIndex.build(dao.getAllTransactionsOnce(), validCats)
+        val learnedCat = memory.suggest(rawItem.rawTitle, rawItem.detectedType)?.categoryName
+            ?: memory.suggest(BankNotificationParser.extractCleanNote(rawItem.rawText), rawItem.detectedType)?.categoryName
+        val item = if (!learnedCat.isNullOrBlank()) {
+            rawItem.copy(suggestedCategory = learnedCat)
+        } else {
+            rawItem
+        }
+
         // 1. Exact/near-identical timestamp check across ALL statuses (pending/approved/dismissed)
         // so active-notification sweeps on listener reconnect never resurrect or duplicate an alert.
         val exactSeen = dao.findAnyNotificationInWindow(
@@ -788,7 +816,7 @@ class VeloRepository(
             fromMillis = item.timestampMillis - 2_000L,
             toMillis = item.timestampMillis + 2_000L
         )
-        if (exactSeen != null) return@withLock
+        if (exactSeen != null) return@withLock CaptureInsertResult.DUPLICATE_IGNORED
 
         // 2. Deduplicate paired pending notifications from the same bank within 2 minutes (e.g. VCB QR receipt + OTT balance alert)
         val windowStart = item.timestampMillis - 120_000L
@@ -801,27 +829,8 @@ class VeloRepository(
             toMillis = windowEnd
         )
         if (existing != null) {
-            // Merge: keep whichever has the cleaner merchant title & more specific category
-            val betterTitle = when {
-                existing.rawTitle.isNotBlank() &&
-                    !existing.rawTitle.contains("Biến động", ignoreCase = true) &&
-                    !existing.rawTitle.contains("Thông báo VCB", ignoreCase = true) -> existing.rawTitle
-                item.rawTitle.isNotBlank() -> item.rawTitle
-                else -> existing.rawTitle
-            }
-            val betterCategory = if (existing.suggestedCategory != "Other Expense") existing.suggestedCategory else item.suggestedCategory
-            val existingHasMerchant = existing.rawText.contains("cho ", ignoreCase = true) ||
-                existing.rawText.contains("tại ", ignoreCase = true) ||
-                existing.rawText.contains("ND:", ignoreCase = true)
-            val betterText = if (existingHasMerchant) existing.rawText else item.rawText
-            dao.updatePendingNotification(
-                existing.copy(
-                    rawTitle = betterTitle,
-                    rawText = betterText,
-                    suggestedCategory = betterCategory
-                )
-            )
-            return@withLock
+            dao.updatePendingNotification(mergeAlertPair(existing, item, keepExistingBank = true))
+            return@withLock CaptureInsertResult.MERGED
         }
 
         // Also skip paired notifications if the first one was already approved or dismissed within 2 minutes
@@ -832,7 +841,34 @@ class VeloRepository(
             fromMillis = windowStart,
             toMillis = windowEnd
         )
-        if (recentProcessed != null) return@withLock
+        if (recentProcessed != null) return@withLock CaptureInsertResult.DUPLICATE_IGNORED
+
+        // 3. Cross-app overlay deduplication within ±90s (e.g. Google Wallet tap + VCB alert for the same purchase)
+        val crossStart = item.timestampMillis - 90_000L
+        val crossEnd = item.timestampMillis + 90_000L
+        val crossPending = dao.findCrossAppPendingNotification(
+            excludePkg = item.appPackage,
+            amount = item.detectedAmount,
+            type = item.detectedType,
+            fromMillis = crossStart,
+            toMillis = crossEnd
+        )
+        if (crossPending != null && shouldMergeCrossApp(crossPending.appPackage, item.appPackage)) {
+            val existingIsOverlay = BankNotificationParser.isCardOverlayPackage(crossPending.appPackage)
+            val merged = mergeAlertPair(crossPending, item, keepExistingBank = !existingIsOverlay)
+            dao.updatePendingNotification(merged)
+            return@withLock CaptureInsertResult.MERGED
+        }
+        val crossProcessed = dao.findCrossAppProcessedNotification(
+            excludePkg = item.appPackage,
+            amount = item.detectedAmount,
+            type = item.detectedType,
+            fromMillis = crossStart,
+            toMillis = crossEnd
+        )
+        if (crossProcessed != null && shouldMergeCrossApp(crossProcessed.appPackage, item.appPackage)) {
+            return@withLock CaptureInsertResult.DUPLICATE_IGNORED
+        }
 
         val settings = prefs.getSettingsOnce()
         if (settings.autoApproveNotifications) {
@@ -843,10 +879,15 @@ class VeloRepository(
                 fromMillis = windowStart,
                 toMillis = windowEnd
             )
-            if (recentApproved != null) return@withLock
+            if (recentApproved != null) return@withLock CaptureInsertResult.DUPLICATE_IGNORED
 
             val wallets = dao.getWalletsOnce()
-            val matchedWalletId = matchWalletForBank(item.appLabel, wallets)
+            val matchedWalletId = matchWalletForBank(
+                appLabel = item.appLabel,
+                wallets = wallets,
+                appPackage = item.appPackage,
+                overrides = settings.bankWalletOverrides
+            )
             val matchedWallet = wallets.firstOrNull { it.id == matchedWalletId }
             val alertDate = Instant.ofEpochMilli(item.timestampMillis)
                 .atZone(ZoneId.systemDefault()).toLocalDate()
@@ -870,6 +911,60 @@ class VeloRepository(
         } else {
             dao.insertPendingNotification(item)
         }
+        return@withLock CaptureInsertResult.INSERTED
+    }
+
+    private fun shouldMergeCrossApp(pkgA: String, pkgB: String): Boolean {
+        val overlayA = BankNotificationParser.isCardOverlayPackage(pkgA)
+        val overlayB = BankNotificationParser.isCardOverlayPackage(pkgB)
+        return overlayA != overlayB
+    }
+
+    private fun isGenericBankTitle(title: String): Boolean {
+        if (title.isBlank()) return true
+        val low = title.lowercase()
+        return low.contains("biến động") ||
+            low.contains("bien dong") ||
+            low.contains("thông báo vcb") ||
+            low.contains("thong bao vcb") ||
+            low.contains("google wallet") ||
+            low.contains("vietcombank")
+    }
+
+    private fun mergeAlertPair(
+        existing: PendingNotificationEntity,
+        incoming: PendingNotificationEntity,
+        keepExistingBank: Boolean
+    ): PendingNotificationEntity {
+        val bankSide = if (keepExistingBank) existing else incoming
+        val otherSide = if (keepExistingBank) incoming else existing
+        val betterTitle = when {
+            !isGenericBankTitle(otherSide.rawTitle) && isGenericBankTitle(bankSide.rawTitle) -> otherSide.rawTitle
+            !isGenericBankTitle(bankSide.rawTitle) -> bankSide.rawTitle
+            !isGenericBankTitle(otherSide.rawTitle) -> otherSide.rawTitle
+            else -> bankSide.rawTitle.ifBlank { otherSide.rawTitle }
+        }
+        val betterCategory = when {
+            bankSide.suggestedCategory !in setOf("Other Expense", "Other Income", "Incoming transfer") -> bankSide.suggestedCategory
+            otherSide.suggestedCategory !in setOf("Other Expense", "Other Income", "Incoming transfer") -> otherSide.suggestedCategory
+            else -> bankSide.suggestedCategory
+        }
+        val bankHasBalance = BankNotificationParser.extractReportedBalance(bankSide.rawText) != null
+        val otherHasMerchant = otherSide.rawText.contains("cho ", ignoreCase = true) ||
+            otherSide.rawText.contains("tại ", ignoreCase = true) ||
+            otherSide.rawText.contains("ND:", ignoreCase = true)
+        val betterText = when {
+            bankHasBalance -> bankSide.rawText
+            otherHasMerchant -> otherSide.rawText
+            else -> bankSide.rawText.ifBlank { otherSide.rawText }
+        }
+        return existing.copy(
+            appPackage = bankSide.appPackage,
+            appLabel = bankSide.appLabel,
+            rawTitle = betterTitle,
+            rawText = betterText,
+            suggestedCategory = betterCategory
+        )
     }
 
     suspend fun approvePendingNotification(
@@ -897,7 +992,126 @@ class VeloRepository(
         )
         dao.updatePendingNotification(item.copy(status = "approved"))
         prefs.setLastWalletId(walletId)
+        if (!item.appLabel.contains("(Test)", ignoreCase = true)) {
+            prefs.setBankWalletOverride(item.appPackage, walletId)
+        }
         notifyWidgetUpdate()
+    }
+
+    suspend fun approveNotificationAsTransfer(
+        item: PendingNotificationEntity,
+        fromWalletId: Long,
+        toWalletId: Long,
+        note: String
+    ) {
+        if (fromWalletId == toWalletId) return
+        val alertDate = Instant.ofEpochMilli(item.timestampMillis)
+            .atZone(ZoneId.systemDefault()).toLocalDate()
+        val fromWallet = dao.getWalletsOnce().firstOrNull { it.id == fromWalletId }
+        dao.insertTransaction(
+            TransactionEntity(
+                type = "transfer",
+                amount = item.detectedAmount,
+                currency = fromWallet?.currency ?: "VND",
+                categoryName = "Transfer",
+                walletId = fromWalletId,
+                toWalletId = toWalletId,
+                dateIso = alertDate.toString(),
+                monthIso = alertDate.toString().take(7),
+                timestampMillis = item.timestampMillis,
+                note = note.ifBlank { item.rawTitle.ifBlank { "Transfer" } },
+                source = "notification"
+            )
+        )
+        dao.updatePendingNotification(item.copy(status = "approved"))
+        notifyWidgetUpdate()
+    }
+
+    suspend fun linkNotificationsAsTransfer(
+        outgoing: PendingNotificationEntity,
+        incoming: PendingNotificationEntity,
+        fromWalletId: Long,
+        toWalletId: Long,
+        note: String
+    ) {
+        if (fromWalletId == toWalletId) return
+        val alertDate = Instant.ofEpochMilli(outgoing.timestampMillis)
+            .atZone(ZoneId.systemDefault()).toLocalDate()
+        val fromWallet = dao.getWalletsOnce().firstOrNull { it.id == fromWalletId }
+        dao.insertTransaction(
+            TransactionEntity(
+                type = "transfer",
+                amount = outgoing.detectedAmount,
+                currency = fromWallet?.currency ?: "VND",
+                categoryName = "Transfer",
+                walletId = fromWalletId,
+                toWalletId = toWalletId,
+                dateIso = alertDate.toString(),
+                monthIso = alertDate.toString().take(7),
+                timestampMillis = outgoing.timestampMillis,
+                note = note.ifBlank { "${outgoing.appLabel} -> ${incoming.appLabel}" },
+                source = "notification"
+            )
+        )
+        dao.updatePendingNotification(outgoing.copy(status = "approved"))
+        dao.updatePendingNotification(incoming.copy(status = "approved"))
+        notifyWidgetUpdate()
+    }
+
+    suspend fun approveNotificationAsDebtPayment(
+        item: PendingNotificationEntity,
+        debt: DebtEntity,
+        walletId: Long
+    ) {
+        val alertDate = Instant.ofEpochMilli(item.timestampMillis)
+            .atZone(ZoneId.systemDefault()).toLocalDate()
+        recordDebtPayment(
+            debt = debt,
+            payAmount = item.detectedAmount,
+            walletId = walletId,
+            dateIso = alertDate.toString(),
+            source = "notification",
+            timestampMillis = item.timestampMillis
+        )
+        dao.updatePendingNotification(item.copy(status = "approved"))
+    }
+
+    suspend fun approveNotificationAsBillPayment(
+        item: PendingNotificationEntity,
+        bill: RecurringEntity,
+        walletId: Long
+    ) {
+        val alertDate = Instant.ofEpochMilli(item.timestampMillis)
+            .atZone(ZoneId.systemDefault()).toLocalDate()
+        val targetWallet = dao.getWalletsOnce().firstOrNull { it.id == walletId }
+        dao.insertTransaction(
+            TransactionEntity(
+                type = bill.type,
+                amount = item.detectedAmount,
+                currency = targetWallet?.currency ?: "VND",
+                categoryName = bill.categoryName,
+                walletId = walletId,
+                dateIso = alertDate.toString(),
+                monthIso = alertDate.toString().take(7),
+                timestampMillis = item.timestampMillis,
+                note = bill.note.ifBlank { bill.title },
+                source = "notification"
+            )
+        )
+        val next = runCatching { LocalDate.parse(bill.nextDueDateIso) }.getOrDefault(alertDate)
+        val advanced = when (bill.frequency) {
+            "daily" -> next.plusDays(1)
+            "weekly" -> next.plusWeeks(1)
+            "yearly" -> next.plusYears(1)
+            else -> next.plusMonths(1)
+        }
+        dao.updateRecurring(bill.copy(nextDueDateIso = advanced.toString()))
+        dao.updatePendingNotification(item.copy(status = "approved"))
+        notifyWidgetUpdate()
+    }
+
+    suspend fun restorePendingNotification(item: PendingNotificationEntity) {
+        dao.updatePendingNotification(item.copy(status = "pending"))
     }
 
     suspend fun dismissPendingNotification(item: PendingNotificationEntity) {
@@ -908,19 +1122,31 @@ class VeloRepository(
         dao.dismissAllPendingNotifications()
     }
 
-    fun matchWalletForBank(appLabel: String, wallets: List<WalletEntity>): Long {
+    fun matchWalletForBank(
+        appLabel: String,
+        wallets: List<WalletEntity>,
+        appPackage: String = "",
+        overrides: Map<String, Long> = emptyMap()
+    ): Long {
         if (wallets.isEmpty()) return 1L
+        if (appPackage.isNotBlank()) {
+            val overriddenId = overrides[appPackage]
+            if (overriddenId != null && wallets.any { it.id == overriddenId }) {
+                return overriddenId
+            }
+        }
         val key = appLabel.lowercase()
         val keywords = when {
             key.contains("vietcombank") || key.contains("vcb") -> listOf("vcb", "vietcombank")
             key.contains("mb") -> listOf("mb")
             key.contains("techcombank") || key.contains("tcb") -> listOf("tcb", "techcombank")
-            key.contains("tpbank") -> listOf("tpb", "tpbank")
+            key.contains("tpbank") || key.contains("tpb") -> listOf("tpb", "tpbank")
             key.contains("momo") -> listOf("momo")
-            key.contains("zalopay") -> listOf("zalo")
+            key.contains("zalopay") || key.contains("zalo") -> listOf("zalo")
+            key.contains("shopeepay") -> listOf("shopee")
             key.contains("bidv") -> listOf("bidv")
             key.contains("acb") -> listOf("acb")
-            key.contains("vpbank") -> listOf("vpbank", "vpb")
+            key.contains("vpbank") || key.contains("vpb") -> listOf("vpbank", "vpb")
             else -> listOf(key)
         }
         val candidates = wallets.filter { w ->

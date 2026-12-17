@@ -66,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,11 +91,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.R
 import com.velo.spend.data.model.CategoryEntity
+import com.velo.spend.data.model.DebtEntity
 import com.velo.spend.data.model.PendingNotificationEntity
+import com.velo.spend.data.model.RecurringEntity
+import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.repo.VeloRepository
 import com.velo.spend.data.util.AppIconManager
 import com.velo.spend.data.util.AppUpdateChecker
 import com.velo.spend.data.util.AppUpdateManager
+import com.velo.spend.data.util.BankCaptureLog
+import com.velo.spend.data.util.BankCaptureLogEntry
+import com.velo.spend.data.util.BankNotificationParser
 import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
@@ -130,7 +138,7 @@ import java.util.Locale
 fun SettingsScreen(
     state: VeloUiState,
     repo: VeloRepository,
-    matchWalletId: (String) -> Long,
+    matchWalletId: (String, String) -> Long,
     onBack: () -> Unit,
     onSelectTheme: (String) -> Unit,
     onSelectAppIcon: (String) -> Unit = {},
@@ -141,10 +149,18 @@ fun SettingsScreen(
     onSetPin: (String) -> Unit,
     onSetBiometric: (Boolean) -> Unit,
     onSetAutoApprove: (Boolean) -> Unit,
+    onSetBankPackageEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onAddLogEntryAsDraft: (BankCaptureLogEntry) -> Unit = {},
     onSetPaydayCycle: (Boolean, Int, Boolean) -> Unit = { _, _, _ -> },
     onSetRemindersEnabled: (Boolean) -> Unit = {},
     onSimulateNotif: () -> Unit,
     onApproveNotif: (PendingNotificationEntity, String, Long, String) -> Unit,
+    onApproveNotifAsTransfer: (PendingNotificationEntity, Long, Long, String) -> Unit = { _, _, _, _ -> },
+    onApproveNotifAsDebt: (PendingNotificationEntity, DebtEntity, Long) -> Unit = { _, _, _ -> },
+    onApproveNotifAsBill: (PendingNotificationEntity, RecurringEntity, Long) -> Unit = { _, _, _ -> },
+    onSyncWalletBalance: (WalletEntity, Long, Long) -> Unit = { _, _, _ -> },
+    onMoveTransaction: (TransactionEntity, Long) -> Unit = { _, _ -> },
+    onDeleteTransaction: (TransactionEntity) -> Unit = {},
     onEditNotifInQuickEntry: (PendingNotificationEntity, String, Long) -> Unit,
     onDismissNotif: (PendingNotificationEntity) -> Unit,
     onDismissAllNotifs: () -> Unit,
@@ -199,6 +215,27 @@ fun SettingsScreen(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showClearAlertsConfirm by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
+    var showTrackedAppsSheet by remember { mutableStateOf(false) }
+    var showCaptureLogSheet by remember { mutableStateOf(false) }
+    val captureLogEntries by BankCaptureLog.entries.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { BankCaptureLog.ensureLoaded(ctx) }
+    var openUpdateDialogOnFound by remember { mutableStateOf(false) }
+    LaunchedEffect(updateState, openUpdateDialogOnFound) {
+        if (openUpdateDialogOnFound) {
+            when (updateState) {
+                is UpdateState.Available,
+                is UpdateState.ReadyToInstall -> {
+                    openUpdateDialogOnFound = false
+                    onOpenUpdateDialog()
+                }
+                is UpdateState.UpToDate,
+                is UpdateState.Error -> {
+                    openUpdateDialogOnFound = false
+                }
+                else -> Unit
+            }
+        }
+    }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var creatingNewCategory by remember { mutableStateOf(false) }
     var pendingRestoreRawJson by remember { mutableStateOf<String?>(null) }
@@ -668,6 +705,61 @@ fun SettingsScreen(
                                 )
                             )
                         }
+                        VeloHairline()
+                        val totalBankApps = BankNotificationParser.knownFinancePackages.size
+                        val enabledBankApps = (totalBankApps - state.settings.disabledBankPackages.count {
+                            BankNotificationParser.knownFinancePackages.containsKey(it)
+                        }).coerceAtLeast(0)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { showTrackedAppsSheet = true }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_tracked_apps), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    stringResource(R.string.settings_tracked_apps_sub, enabledBankApps, totalBankApps),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        VeloHairline()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    BankCaptureLog.ensureLoaded(ctx)
+                                    showCaptureLogSheet = true
+                                }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.settings_capture_log), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    stringResource(R.string.settings_capture_log_sub, captureLogEntries.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -743,8 +835,16 @@ fun SettingsScreen(
                 PendingAlertReviewCard(
                     alert = alert,
                     state = state,
-                    initialWalletId = remember(alert.id, state.wallets) { matchWalletId(alert.appLabel) },
+                    initialWalletId = remember(alert.id, state.wallets, state.settings.bankWalletOverrides) {
+                        matchWalletId(alert.appLabel, alert.appPackage)
+                    },
                     onApprove = onApproveNotif,
+                    onApproveAsTransfer = onApproveNotifAsTransfer,
+                    onApproveAsDebt = onApproveNotifAsDebt,
+                    onApproveAsBill = onApproveNotifAsBill,
+                    onSyncWalletBalance = onSyncWalletBalance,
+                    onMoveTransaction = onMoveTransaction,
+                    onDeleteTransaction = onDeleteTransaction,
                     onEdit = onEditNotifInQuickEntry,
                     onDismiss = { onDismissNotif(alert) }
                 )
@@ -1284,7 +1384,10 @@ fun SettingsScreen(
                                 }
                                 else -> {
                                     VeloTonalButton(
-                                        onClick = onCheckForUpdates,
+                                        onClick = {
+                                            openUpdateDialogOnFound = true
+                                            onCheckForUpdates()
+                                        },
                                         enabled = updateState !is UpdateState.Checking,
                                         accent = true,
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
@@ -1311,6 +1414,228 @@ fun SettingsScreen(
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
                                     ) {
                                         Text(stringResource(R.string.update_view_github), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTrackedAppsSheet) {
+        val packages = remember { BankNotificationParser.knownFinancePackages.entries.toList() }
+        ModalBottomSheet(
+            onDismissRequest = { showTrackedAppsSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Text(stringResource(R.string.settings_tracked_apps), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.settings_tracked_apps_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier.height(420.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(packages, key = { it.key }) { (pkg, label) ->
+                        val enabled = pkg !in state.settings.disabledBankPackages
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSetBankPackageEnabled(pkg, !enabled) }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(
+                                    pkg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Switch(
+                                checked = enabled,
+                                onCheckedChange = { onSetBankPackageEnabled(pkg, it) },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    uncheckedTrackColor = theme.elevatedSurface,
+                                    uncheckedBorderColor = Color.Transparent
+                                )
+                            )
+                        }
+                        VeloHairline()
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCaptureLogSheet) {
+        val logTimeFmt = remember(locale) {
+            DateTimeFormatter.ofPattern(
+                if (locale.language.equals("vi", ignoreCase = true)) "dd/MM, HH:mm" else "MMM d, HH:mm",
+                locale
+            )
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showCaptureLogSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_capture_log), style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            stringResource(R.string.settings_capture_log_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (captureLogEntries.isNotEmpty()) {
+                        TextButton(onClick = { BankCaptureLog.clear(ctx) }) {
+                            Text(stringResource(R.string.action_clear))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (captureLogEntries.isEmpty()) {
+                    VeloCard {
+                        Text(
+                            text = stringResource(R.string.settings_capture_log_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(24.dp))
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.height(440.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(bottom = 24.dp)
+                    ) {
+                        items(captureLogEntries, key = { it.id }) { entry ->
+                            val isSkipped = entry.outcome.startsWith("skipped_")
+                            val badgeColor = when (entry.outcome) {
+                                "captured" -> theme.incomeColor
+                                "merged" -> theme.transferColor
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                            val outcomeLabel = when (entry.outcome) {
+                                "captured" -> stringResource(R.string.log_outcome_captured)
+                                "merged" -> stringResource(R.string.log_outcome_merged)
+                                "skipped_promo" -> stringResource(R.string.log_outcome_promo)
+                                "skipped_unsettled" -> stringResource(R.string.log_outcome_unsettled)
+                                "skipped_no_amount" -> stringResource(R.string.log_outcome_no_amount)
+                                "skipped_too_small" -> stringResource(R.string.log_outcome_too_small)
+                                "skipped_disabled" -> stringResource(R.string.log_outcome_disabled)
+                                else -> entry.outcome
+                            }
+                            val tsText = runCatching {
+                                Instant.ofEpochMilli(entry.timestampMillis)
+                                    .atZone(ZoneId.systemDefault())
+                                    .toLocalDateTime()
+                                    .format(logTimeFmt)
+                            }.getOrDefault("")
+
+                            VeloCard(cornerRadius = 14.dp) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (tsText.isNotEmpty()) "${entry.appLabel} · $tsText" else entry.appLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Surface(
+                                            color = badgeColor.copy(alpha = 0.14f),
+                                            shape = CircleShape
+                                        ) {
+                                            Text(
+                                                text = outcomeLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = badgeColor,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    if (entry.rawTitle.isNotBlank()) {
+                                        Text(
+                                            text = entry.rawTitle,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (entry.rawText.isNotBlank()) {
+                                        Text(
+                                            text = entry.rawText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 3,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (isSkipped) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End
+                                        ) {
+                                            VeloTonalButton(
+                                                onClick = {
+                                                    onAddLogEntryAsDraft(entry)
+                                                    Toast.makeText(
+                                                        ctx,
+                                                        ctx.getString(R.string.toast_added_to_inbox),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Text(
+                                                    stringResource(R.string.log_add_draft_btn),
+                                                    style = MaterialTheme.typography.labelMedium
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

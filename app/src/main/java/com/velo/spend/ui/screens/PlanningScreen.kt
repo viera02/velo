@@ -22,12 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -38,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,9 +83,12 @@ import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.components.resolveBudgetText
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.viewmodel.VeloUiState
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlanningScreen(
     state: VeloUiState,
@@ -93,7 +101,7 @@ fun PlanningScreen(
     onLogRecurring: (RecurringEntity) -> Unit,
     onSaveDebt: (DebtEntity) -> Unit,
     onDeleteDebt: (DebtEntity) -> Unit,
-    onPayDebt: (DebtEntity, Long, Long) -> Unit,
+    onPayDebt: (DebtEntity, Long, Long, String) -> Unit,
     onSaveGoal: (SavingsGoalEntity) -> Unit,
     onDeleteGoal: (SavingsGoalEntity) -> Unit,
     onContributeGoal: (SavingsGoalEntity, Long) -> Unit,
@@ -1028,6 +1036,10 @@ fun PlanningScreen(
             mutableStateOf(CurrencyRegistry.formatMinorForInput(remaining, baseCurrency))
         }
         var pickedWalletId by remember(debt.id) { mutableStateOf(defaultWalletId) }
+        val todayIso = remember { LocalDate.now().toString() }
+        val yesterdayIso = remember { LocalDate.now().minusDays(1).toString() }
+        var payDateIso by remember(debt.id) { mutableStateOf(todayIso) }
+        var showPayDatePicker by remember(debt.id) { mutableStateOf(false) }
         val parsed = CurrencyRegistry.parseInputToMinor(payAmt, baseCurrency) ?: 0L
         AlertDialog(
             onDismissRequest = { payingDebt = null },
@@ -1041,6 +1053,39 @@ fun PlanningScreen(
                         currency = baseCurrency,
                         isError = parsed > remaining
                     )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = payDateIso == todayIso,
+                            onClick = { payDateIso = todayIso },
+                            label = { Text(stringResource(R.string.date_today)) }
+                        )
+                        FilterChip(
+                            selected = payDateIso == yesterdayIso,
+                            onClick = { payDateIso = yesterdayIso },
+                            label = { Text(stringResource(R.string.date_yest_short)) }
+                        )
+                        val isCustomDate = payDateIso != todayIso && payDateIso != yesterdayIso
+                        FilterChip(
+                            selected = isCustomDate,
+                            onClick = { showPayDatePicker = true },
+                            label = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CalendarToday,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(if (isCustomDate) payDateIso.takeLast(5) else stringResource(R.string.action_pick_date))
+                                }
+                            }
+                        )
+                    }
                     if (state.wallets.size > 1) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(state.wallets) { wb ->
@@ -1059,7 +1104,7 @@ fun PlanningScreen(
                     enabled = parsed in 1L..remaining,
                     onClick = {
                         if (parsed in 1L..remaining) {
-                            onPayDebt(debt, parsed, pickedWalletId)
+                            onPayDebt(debt, parsed, pickedWalletId, payDateIso)
                             payingDebt = null
                         }
                     }
@@ -1067,6 +1112,29 @@ fun PlanningScreen(
             },
             dismissButton = { TextButton(onClick = { payingDebt = null }) { Text(stringResource(R.string.action_cancel)) } }
         )
+
+        if (showPayDatePicker) {
+            val initMillis = runCatching {
+                LocalDate.parse(payDateIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            }.getOrDefault(System.currentTimeMillis())
+            val dpState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
+            DatePickerDialog(
+                onDismissRequest = { showPayDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        dpState.selectedDateMillis?.let { ms ->
+                            payDateIso = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                        }
+                        showPayDatePicker = false
+                    }) { Text(stringResource(R.string.action_ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showPayDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
+                }
+            ) {
+                DatePicker(state = dpState)
+            }
+        }
     }
 
     contributingGoal?.let { goal ->

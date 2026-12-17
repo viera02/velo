@@ -15,6 +15,9 @@ import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.prefs.AppSettings
 import com.velo.spend.data.util.AppUpdateManager
+import com.velo.spend.data.util.BankCaptureLog
+import com.velo.spend.data.util.BankCaptureLogEntry
+import com.velo.spend.data.util.BankNotificationParser
 import com.velo.spend.data.util.BudgetStatusInput
 import com.velo.spend.data.util.CashflowCycleInput
 import com.velo.spend.data.util.CategoryDeltaInput
@@ -22,6 +25,7 @@ import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.DayExpenseInput
 import com.velo.spend.data.util.InsightEngine
 import com.velo.spend.data.util.LocaleHelper
+import com.velo.spend.data.util.MerchantMemoryIndex
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.VeloInsights
 import com.velo.spend.service.VeloReminderManager
@@ -129,6 +133,7 @@ data class VeloUiState(
     val selectedCycleTitle: String = "",
     val nextPaydayIso: String = "",
     val insights: VeloInsights = VeloInsights(),
+    val merchantMemory: MerchantMemoryIndex = MerchantMemoryIndex.EMPTY,
     val ready: Boolean = false
 )
 
@@ -481,6 +486,8 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             budgets = budgetsInsight
         )
 
+        val merchantMem = MerchantMemoryIndex.build(txs, catByName.keys)
+
         VeloUiState(
             wallets = computedWallets,
             walletsById = walletsById,
@@ -530,6 +537,7 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             selectedCycleTitle = PaydayCycle.formatCycleTitle(activeSelectedMonth, pdEnabled, pdDay, pdShift, appLocale),
             nextPaydayIso = currentWindow.nextPayday.toString(),
             insights = computedInsights,
+            merchantMemory = merchantMem,
             ready = ready
         )
     }
@@ -593,6 +601,16 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveTransaction(tx: TransactionEntity) = viewModelScope.launch { repo.saveTransaction(tx) }
+    fun moveTransactionToWallet(tx: TransactionEntity, targetWalletId: Long) = viewModelScope.launch {
+        if (tx.walletId == targetWalletId || tx.type == "transfer") return@launch
+        val targetWallet = uiState.value.walletsById[targetWalletId] ?: return@launch
+        repo.saveTransaction(
+            tx.copy(
+                walletId = targetWallet.id,
+                currency = targetWallet.currency
+            )
+        )
+    }
     fun saveTransferWithFee(tx: TransactionEntity, feeAmount: Long, feeCategory: String) =
         viewModelScope.launch { repo.saveTransferWithOptionalFee(tx, feeAmount, feeCategory) }
     fun deleteTransaction(tx: TransactionEntity) = viewModelScope.launch { repo.deleteTransaction(tx) }
@@ -627,8 +645,8 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveDebt(d: DebtEntity) = viewModelScope.launch { repo.saveDebt(d) }
     fun deleteDebt(d: DebtEntity) = viewModelScope.launch { repo.deleteDebt(d) }
-    fun recordDebtPayment(d: DebtEntity, amount: Long, walletId: Long) =
-        viewModelScope.launch { repo.recordDebtPayment(d, amount, walletId) }
+    fun recordDebtPayment(d: DebtEntity, amount: Long, walletId: Long, dateIso: String = LocalDate.now().toString()) =
+        viewModelScope.launch { repo.recordDebtPayment(d, amount, walletId, dateIso) }
 
     fun saveGoal(g: SavingsGoalEntity) = viewModelScope.launch { repo.saveGoal(g) }
     fun deleteGoal(g: SavingsGoalEntity) = viewModelScope.launch { repo.deleteGoal(g) }
@@ -638,25 +656,99 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
     fun approveNotification(n: PendingNotificationEntity, category: String, walletId: Long, note: String) =
         viewModelScope.launch { repo.approvePendingNotification(n, category, walletId, note) }
 
+    fun approveNotificationAsTransfer(n: PendingNotificationEntity, fromWalletId: Long, toWalletId: Long, note: String) =
+        viewModelScope.launch { repo.approveNotificationAsTransfer(n, fromWalletId, toWalletId, note) }
+
+    fun linkNotificationsAsTransfer(
+        outgoing: PendingNotificationEntity,
+        incoming: PendingNotificationEntity,
+        fromWalletId: Long,
+        toWalletId: Long,
+        note: String
+    ) = viewModelScope.launch {
+        repo.linkNotificationsAsTransfer(outgoing, incoming, fromWalletId, toWalletId, note)
+    }
+
+    fun approveNotificationAsDebt(n: PendingNotificationEntity, debt: DebtEntity, walletId: Long) =
+        viewModelScope.launch { repo.approveNotificationAsDebtPayment(n, debt, walletId) }
+
+    fun approveNotificationAsBill(n: PendingNotificationEntity, bill: RecurringEntity, walletId: Long) =
+        viewModelScope.launch { repo.approveNotificationAsBillPayment(n, bill, walletId) }
+
+    fun approveAllPendingNotifications() = viewModelScope.launch {
+        val snapshot = uiState.value
+        val wallets = snapshot.wallets.map { it.wallet }
+        val overrides = snapshot.settings.bankWalletOverrides
+        snapshot.pendingNotifications.forEach { alert ->
+            val cleanNote = alert.rawTitle.takeIf { it.isNotBlank() && !it.contains("Biến động", ignoreCase = true) }
+                ?: alert.appLabel
+            val wId = repo.matchWalletForBank(alert.appLabel, wallets, alert.appPackage, overrides)
+            val learnedCat = snapshot.merchantMemory.suggest(cleanNote, alert.detectedType)?.categoryName
+            val cat = learnedCat ?: alert.suggestedCategory
+            repo.approvePendingNotification(alert, cat, wId, cleanNote)
+        }
+    }
+
+    fun restoreNotification(n: PendingNotificationEntity) =
+        viewModelScope.launch { repo.restorePendingNotification(n) }
+
     fun dismissNotification(n: PendingNotificationEntity) =
         viewModelScope.launch { repo.dismissPendingNotification(n) }
 
     fun dismissAllNotifications() =
         viewModelScope.launch { repo.dismissAllPendingNotifications() }
 
-    fun matchWalletIdForBank(appLabel: String): Long =
-        repo.matchWalletForBank(appLabel, uiState.value.wallets.map { it.wallet })
+    fun setBankPackageEnabled(pkg: String, enabled: Boolean) =
+        viewModelScope.launch { repo.prefs.setBankPackageEnabled(pkg, enabled) }
+
+    fun addCaptureLogEntryAsDraft(entry: BankCaptureLogEntry) = viewModelScope.launch {
+        val forced = BankNotificationParser.parse(entry.appPackage, entry.rawTitle, entry.rawText)
+        val draft = if (forced != null) {
+            PendingNotificationEntity(
+                appPackage = forced.appPackage,
+                appLabel = forced.appLabel,
+                rawTitle = forced.title,
+                rawText = forced.text,
+                detectedType = forced.detectedType,
+                detectedAmount = forced.detectedAmount,
+                suggestedCategory = forced.suggestedCategory,
+                timestampMillis = entry.timestampMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+            )
+        } else {
+            PendingNotificationEntity(
+                appPackage = entry.appPackage,
+                appLabel = entry.appLabel,
+                rawTitle = entry.rawTitle.ifBlank { entry.appLabel },
+                rawText = entry.rawText,
+                detectedType = entry.detectedType.ifBlank { "expense" },
+                detectedAmount = entry.detectedAmount.coerceAtLeast(0L),
+                suggestedCategory = BankNotificationParser.guessCategory("${entry.rawTitle} ${entry.rawText}", entry.detectedType),
+                timestampMillis = entry.timestampMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
+            )
+        }
+        repo.addOrMergePendingNotification(draft)
+    }
+
+    fun matchWalletIdForBank(appLabel: String, appPackage: String = ""): Long =
+        repo.matchWalletForBank(
+            appLabel = appLabel,
+            wallets = uiState.value.wallets.map { it.wallet },
+            appPackage = appPackage,
+            overrides = uiState.value.settings.bankWalletOverrides
+        )
 
     fun simulateBankNotification() = viewModelScope.launch {
+        val now = System.currentTimeMillis()
         repo.addOrMergePendingNotification(
             PendingNotificationEntity(
                 appPackage = "com.VCB",
                 appLabel = "Vietcombank (Test)",
                 rawTitle = "Highlands Coffee",
-                rawText = "TK VCB 0000123456 -65,000 VND lúc 12:30. ND: Highlands Coffee",
+                rawText = "Số dư TK VCB 0000123456 -65,000 VND lúc 12:30. Số dư 950,000 VND. ND: Highlands Coffee",
                 detectedType = "expense",
                 detectedAmount = 65_000L,
-                suggestedCategory = "Food & Beverage"
+                suggestedCategory = "Food & Beverage",
+                timestampMillis = now
             )
         )
     }
