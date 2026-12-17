@@ -71,8 +71,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.util.AppUpdateManager
 import com.velo.spend.data.util.LocaleHelper
+import com.velo.spend.data.util.UpdateState
 import com.velo.spend.service.BankNotificationListener
+import com.velo.spend.ui.components.AppUpdateDialog
 import com.velo.spend.ui.components.FeatureGuideSheet
 import com.velo.spend.ui.components.GuideSection
 import com.velo.spend.ui.screens.AddTransactionSheet
@@ -112,8 +115,14 @@ class MainActivity : FragmentActivity() {
         BankNotificationListener.ensureConnectedOrRecover(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        AppUpdateManager.resumePendingInstallIfAllowed(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppUpdateManager.cleanupStaleApks(this)
         enableEdgeToEdge()
         if (intent?.getBooleanExtra(EXTRA_OPEN_ADD, false) == true) {
             openAddSignal.value = true
@@ -278,6 +287,7 @@ private fun VeloMainScaffold(
     onVerifyBiometricForEnable: (() -> Unit) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val updateState by AppUpdateManager.state.collectAsStateWithLifecycle()
     val theme = LocalVeloTheme.current
     val haptic = LocalHapticFeedback.current
     var currentTab by rememberSaveable { mutableStateOf("home") }
@@ -285,12 +295,19 @@ private fun VeloMainScaffold(
     var ledgerCategoryFilter by remember { mutableStateOf<String?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
     var showInboxSheet by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
     var addInitialType by remember { mutableStateOf("expense") }
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
     var prefillAlert by remember { mutableStateOf<PendingNotificationEntity?>(null) }
     var prefillCategory by remember { mutableStateOf<String?>(null) }
     var prefillWalletId by remember { mutableStateOf<Long?>(null) }
     var activeGuideSection by remember { mutableStateOf<GuideSection?>(null) }
+
+    LaunchedEffect(state.settingsLoaded, state.settings.autoCheckUpdates) {
+        if (state.settingsLoaded && state.settings.autoCheckUpdates) {
+            viewModel.maybeAutoCheckUpdates()
+        }
+    }
 
     fun resetAddSheetState() {
         editingTx = null
@@ -372,7 +389,10 @@ private fun VeloMainScaffold(
                     onReconcileWallet = viewModel::reconcileWalletBalance,
                     onDeleteWallet = viewModel::deleteWallet,
                     onDismissStarterChecklist = viewModel::dismissStarterChecklist,
-                    onOpenGuide = { activeGuideSection = GuideSection.HOME }
+                    onOpenGuide = { activeGuideSection = GuideSection.HOME },
+                    updateState = updateState,
+                    onOpenUpdateDialog = { showUpdateDialog = true },
+                    onDismissUpdateBanner = viewModel::dismissUpdateBanner
                 )
                 "tx" -> TransactionsScreen(
                     state = state,
@@ -501,7 +521,11 @@ private fun VeloMainScaffold(
                     onDismissNotif = viewModel::dismissNotification,
                     onDismissAllNotifs = viewModel::dismissAllNotifications,
                     onSaveCategory = viewModel::saveCategory,
-                    onDeleteCategory = viewModel::deleteCategory
+                    onDeleteCategory = viewModel::deleteCategory,
+                    updateState = updateState,
+                    onSetAutoCheckUpdates = viewModel::setAutoCheckUpdates,
+                    onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
+                    onOpenUpdateDialog = { showUpdateDialog = true }
                 )
             }
         }
@@ -719,6 +743,25 @@ private fun VeloMainScaffold(
             onOpenGuide = { activeGuideSection = GuideSection.LOGGING },
             onDismissTip = { viewModel.dismissFeatureTip("entry") }
         )
+    }
+
+    if (showUpdateDialog) {
+        val activeRelease = when (val us = updateState) {
+            is UpdateState.Available -> us.release
+            is UpdateState.Downloading -> us.release
+            is UpdateState.ReadyToInstall -> us.release
+            is UpdateState.Error -> us.release
+            else -> null
+        }
+        if (activeRelease != null) {
+            AppUpdateDialog(
+                updateState = updateState,
+                release = activeRelease,
+                onDismiss = { showUpdateDialog = false }
+            )
+        } else {
+            showUpdateDialog = false
+        }
     }
 
     activeGuideSection?.let { section ->

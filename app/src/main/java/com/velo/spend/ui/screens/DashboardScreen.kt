@@ -92,11 +92,13 @@ import com.velo.spend.data.util.CategoryLocalization
 import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.UpdateState
 import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CategoryBadge
 import com.velo.spend.ui.components.GuideIconButton
 import com.velo.spend.ui.components.InsightStrip
 import com.velo.spend.ui.components.SectionHeader
+import com.velo.spend.ui.components.UpdateAvailableBanner
 import com.velo.spend.ui.components.VeloBrandMark
 import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.VeloHairline
@@ -140,7 +142,10 @@ fun DashboardScreen(
     onReconcileWallet: (WalletEntity, Long, Long) -> Unit,
     onDeleteWallet: (WalletEntity) -> Unit,
     onDismissStarterChecklist: () -> Unit = {},
-    onOpenGuide: () -> Unit = {}
+    onOpenGuide: () -> Unit = {},
+    updateState: UpdateState = UpdateState.Idle,
+    onOpenUpdateDialog: () -> Unit = {},
+    onDismissUpdateBanner: (String) -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
     val ctx = LocalContext.current
@@ -814,6 +819,27 @@ fun DashboardScreen(
                     }
                 }
                 Spacer(Modifier.height(26.dp))
+            }
+
+            // In-App Update Available Banner (dismissible per release tag)
+            val updateRelease = when (updateState) {
+                is UpdateState.Available -> updateState.release
+                is UpdateState.Downloading -> updateState.release
+                is UpdateState.ReadyToInstall -> updateState.release
+                else -> null
+            }
+            if (updateRelease != null && state.settings.dismissedUpdateTag != updateRelease.tagName) {
+                item(key = "app_update_banner") {
+                    UpdateAvailableBanner(
+                        release = updateRelease,
+                        isDownloading = updateState is UpdateState.Downloading,
+                        isReady = updateState is UpdateState.ReadyToInstall,
+                        progress = (updateState as? UpdateState.Downloading)?.progress,
+                        onOpenDialog = onOpenUpdateDialog,
+                        onDismiss = { onDismissUpdateBanner(updateRelease.tagName) }
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
             }
 
             // Pending Bank Auto-Capture Banner (1-tap straight to Bank Inbox Sheet!)

@@ -31,6 +31,7 @@ val VeloFontFamily = FontFamily(
 data class VeloThemeSpec(
     val key: String,
     val name: String,
+    val shortName: String,
     val subtitle: String,
     val isDark: Boolean,
     val scheme: ColorScheme,
@@ -49,6 +50,7 @@ val VeloThemes: List<VeloThemeSpec> = listOf(
     VeloThemeSpec(
         key = "obsidian_emerald",
         name = "Noir Champagne",
+        shortName = "Noir",
         subtitle = "Matte obsidian & brushed gold",
         isDark = true,
         scheme = darkColorScheme(
@@ -80,6 +82,7 @@ val VeloThemes: List<VeloThemeSpec> = listOf(
     VeloThemeSpec(
         key = "amoled_pitch",
         name = "Monochrome Stealth",
+        shortName = "Stealth",
         subtitle = "Pure OLED black & milled silver",
         isDark = true,
         scheme = darkColorScheme(
@@ -111,6 +114,7 @@ val VeloThemes: List<VeloThemeSpec> = listOf(
     VeloThemeSpec(
         key = "midnight_indigo",
         name = "Midnight Slate",
+        shortName = "Slate",
         subtitle = "Deep graphite-navy & glacial blue",
         isDark = true,
         scheme = darkColorScheme(
@@ -142,6 +146,7 @@ val VeloThemes: List<VeloThemeSpec> = listOf(
     VeloThemeSpec(
         key = "emerald_studio",
         name = "Obsidian Jade",
+        shortName = "Jade",
         subtitle = "Charcoal dark & muted emerald",
         isDark = true,
         scheme = darkColorScheme(
@@ -173,6 +178,7 @@ val VeloThemes: List<VeloThemeSpec> = listOf(
     VeloThemeSpec(
         key = "cyber_sunset",
         name = "Rosewood Noir",
+        shortName = "Rose",
         subtitle = "Deep espresso & brushed rose gold",
         isDark = true,
         scheme = darkColorScheme(
@@ -204,6 +210,7 @@ val VeloThemes: List<VeloThemeSpec> = listOf(
     VeloThemeSpec(
         key = "nordic_frost",
         name = "Ivory Editorial",
+        shortName = "Ivory",
         subtitle = "Warm gallery alabaster & ink",
         isDark = false,
         scheme = lightColorScheme(

@@ -1,11 +1,11 @@
 <div align="center">
   <img src="docs/images/velo-icon.svg" width="84" height="84" alt="Velo app icon" />
   <h1>Velo</h1>
-  <p>Offline-first personal finance and cashflow tracker for Android, built with Jetpack Compose.</p>
+  <p>Local-first personal finance and cashflow tracker for Android, built with Jetpack Compose.</p>
   <p>
     <a href="https://github.com/vytr09/velo/releases/latest"><img src="https://img.shields.io/github/v/release/vytr09/velo?style=flat&label=Download%20APK&color=2BB67D" alt="Download APK" /></a>
     <a href="https://github.com/vytr09/velo/actions/workflows/ci.yml"><img src="https://github.com/vytr09/velo/actions/workflows/ci.yml/badge.svg?branch=main" alt="Android CI" /></a>
-    <a href="#privacy--security"><img src="https://img.shields.io/badge/Network-Offline--First-1F2937?style=flat" alt="Offline-First" /></a>
+    <a href="#privacy--security"><img src="https://img.shields.io/badge/Data-On--Device-1F2937?style=flat" alt="Data On-Device" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F59E0B?style=flat" alt="MIT License" /></a>
     <br />
     <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat&logo=kotlin&logoColor=white" alt="Kotlin" /></a>
@@ -16,7 +16,7 @@
 
 ## Why Velo
 
-Velo is a local Android expense and cashflow tracker with no `INTERNET` permission, so balances, transaction history, and parsed bank alerts stay on the phone. Most finance apps lump every account into one total and tie budgets to calendar months. Velo separates day-to-day spending cash from reserves and term savings, runs budgets on payday-to-payday cycles, and reads incoming bank notifications on device to cut down manual entry.
+Velo is a local-first Android expense and cashflow tracker where your balances, transaction history, and parsed bank alerts stay on your phone. Most finance apps lump every account into one total and tie budgets to calendar months. Velo separates day-to-day spending cash from reserves and term savings, runs budgets on payday-to-payday cycles, and reads incoming bank notifications on device to cut down manual entry.
 
 ## Preview
 
@@ -47,7 +47,9 @@ Velo is a local Android expense and cashflow tracker with no `INTERNET` permissi
 
 Grab the latest signed Android APK from the [Releases](https://github.com/vytr09/velo/releases/latest) page (Android 8.0 or newer). Each release includes a SHA-256 checksum for verification.
 
-To get automatic updates while keeping Velo offline (zero `INTERNET` permission), install [Obtainium](https://obtainium.imranr.dev/) and add `https://github.com/vytr09/velo` as an app source. Upgrading from a previous signed release keeps all local data intact.
+Starting with `v1.2.2`, Velo includes a built-in GitHub Releases updater in Preferences (with optional background checks on launch) that downloads, verifies the SHA-256 checksum, and installs new APKs in place while keeping your local data intact.
+
+If you prefer a strictly offline build with no `INTERNET` permission at all, [v1.2.1](https://github.com/vytr09/velo/releases/tag/v1.2.1) remains available on the Releases page.
 
 ## Features
 
@@ -150,15 +152,22 @@ app/src/main/java/com/velo/spend/
 │   │   └── VeloRepository.kt        # Data access, backup/restore, CSV export, aggregation helpers
 │   └── util/
 │       ├── AppIconManager.kt        # Dynamic launcher icon switching via PackageManager
+│       ├── AppUpdateChecker.kt      # Semver comparison & GitHub Releases JSON parser
+│       ├── AppUpdateManager.kt      # In-app APK download, SHA-256 check & installer launch
+│       ├── BankNotificationParser.kt # On-device parser for 15 bank & e-wallet packages
 │       ├── CategoryLocalization.kt  # Canonical DB category names to localized labels
 │       ├── CurrencyRegistry.kt      # 12 currencies, minor-unit math, FX conversion, presets
+│       ├── InsightEngine.kt         # Deterministic plain-language financial takeaways
 │       ├── LocaleHelper.kt          # Per-app locale switching (API 26 to 35)
 │       └── PaydayCycle.kt           # Payday cycle boundaries & Vietnam holiday shifting
 ├── service/
-│   ├── BankNotificationListener.kt  # On-device parser for 15 bank & e-wallet packages
-│   └── VeloReminderManager.kt       # Offline AlarmManager / boot-safe reminder scheduling
+│   ├── BankNotificationListener.kt  # Self-healing NotificationListenerService + catch-up sweep
+│   └── VeloReminderManager.kt       # Local AlarmManager / boot-safe reminder scheduling
 ├── ui/
 │   ├── components/
+│   │   ├── FeatureGuideSheet.kt     # Tabbed in-app guide triggered by ? on every screen
+│   │   ├── InsightComponents.kt     # Insight strips and one-time dismissible tips
+│   │   ├── UpdateDialog.kt          # Release notes, download progress & installer modal
 │   │   └── VeloComponents.kt        # Shared cards, charts, pace bars, numpad controls
 │   ├── screens/
 │   │   ├── DashboardScreen.kt       # Liquidity hero, accounts, pace overview, quick actions
@@ -223,10 +232,11 @@ Without `keystore.properties`, release builds fall back to the debug signing con
 
 ## Privacy & security
 
-- `AndroidManifest.xml` does not request `android.permission.INTERNET` or `ACCESS_NETWORK_STATE`, so the app cannot send telemetry, crash logs, or financial data off the device.
+- All financial data stays on the phone in the private Room database (`velo_spend.db`) and DataStore preferences until you export a JSON snapshot or CSV file yourself. Velo sends no telemetry, analytics, or crash logs.
+- Starting in `v1.2.2`, Velo requests `INTERNET` and `REQUEST_INSTALL_PACKAGES` strictly for the built-in GitHub Releases updater (`api.github.com/repos/vytr09/velo/releases/latest` and GitHub release APK downloads, verified against SHA-256 before installing). You can disable background update checks in Preferences.
+- Need a strictly offline build with no `INTERNET` permission? Use [v1.2.1](https://github.com/vytr09/velo/releases/tag/v1.2.1), the last release shipped without network access.
 - `android:allowBackup="false"` keeps Android Auto Backup from uploading the SQLite database or preferences to cloud storage.
-- Financial records stay in the app's private Room database (`velo_spend.db`) and DataStore preferences until you export a JSON snapshot or CSV file yourself.
-- Declared permissions are limited to `USE_BIOMETRIC` (optional app lock), `POST_NOTIFICATIONS` (local reminders), `RECEIVE_BOOT_COMPLETED` (rescheduling reminders after reboot), and the user-granted `BIND_NOTIFICATION_LISTENER_SERVICE` (optional bank alert capture).
+- Declared permissions are `INTERNET` and `REQUEST_INSTALL_PACKAGES` (in-app GitHub Releases updater), `USE_BIOMETRIC` (optional app lock), `POST_NOTIFICATIONS` (local reminders), `RECEIVE_BOOT_COMPLETED` (rescheduling reminders and listener recovery after reboot), and the user-granted `BIND_NOTIFICATION_LISTENER_SERVICE` (optional bank alert capture).
 
 ## License
 

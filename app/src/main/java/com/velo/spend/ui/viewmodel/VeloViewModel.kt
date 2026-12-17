@@ -14,6 +14,7 @@ import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.prefs.AppSettings
+import com.velo.spend.data.util.AppUpdateManager
 import com.velo.spend.data.util.BudgetStatusInput
 import com.velo.spend.data.util.CashflowCycleInput
 import com.velo.spend.data.util.CategoryDeltaInput
@@ -694,6 +695,25 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
     fun setPinCode(pin: String) = viewModelScope.launch { repo.prefs.setPinCode(pin) }
     fun setBiometricEnabled(enabled: Boolean) = viewModelScope.launch { repo.prefs.setBiometricEnabled(enabled) }
     fun setAutoApproveNotif(enabled: Boolean) = viewModelScope.launch { repo.prefs.setAutoApproveNotifications(enabled) }
+    fun setAutoCheckUpdates(enabled: Boolean) = viewModelScope.launch { repo.prefs.setAutoCheckUpdates(enabled) }
+    fun dismissUpdateBanner(tag: String) = viewModelScope.launch { repo.prefs.setDismissedUpdateTag(tag) }
+    fun recordUpdateChecked(millis: Long) = viewModelScope.launch { repo.prefs.setLastUpdateCheckMillis(millis) }
+
+    fun checkForUpdates(silent: Boolean) {
+        AppUpdateManager.checkForUpdates(
+            context = getApplication(),
+            silent = silent,
+            onCheckedTimestamp = { ts -> recordUpdateChecked(ts) }
+        )
+    }
+
+    fun maybeAutoCheckUpdates() {
+        val s = uiState.value.settings
+        if (!s.autoCheckUpdates) return
+        val sixHoursMs = 6L * 60L * 60L * 1000L
+        if (System.currentTimeMillis() - s.lastUpdateCheckMillis < sixHoursMs) return
+        checkForUpdates(silent = true)
+    }
 }
 
 private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)

@@ -34,7 +34,10 @@ data class AppSettings(
     val seeded: Boolean = false,
     val onboardingCompleted: Boolean = false,
     val starterChecklistDismissed: Boolean = false,
-    val dismissedTips: Set<String> = emptySet()
+    val dismissedTips: Set<String> = emptySet(),
+    val autoCheckUpdates: Boolean = true,
+    val lastUpdateCheckMillis: Long = 0L,
+    val dismissedUpdateTag: String = ""
 )
 
 class VeloPrefs(private val context: Context) {
@@ -59,6 +62,9 @@ class VeloPrefs(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed_v1")
         val STARTER_CHECKLIST_DISMISSED = booleanPreferencesKey("starter_checklist_dismissed_v1")
         val DISMISSED_TIPS = stringSetPreferencesKey("dismissed_tips_v1")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates_v1")
+        val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis_v1")
+        val DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag_v1")
     }
 
     val settingsFlow: Flow<AppSettings> = context.veloDataStore.data.map { p ->
@@ -83,7 +89,10 @@ class VeloPrefs(private val context: Context) {
             seeded = p[Keys.SEEDED] ?: false,
             onboardingCompleted = alreadyOnboarded,
             starterChecklistDismissed = p[Keys.STARTER_CHECKLIST_DISMISSED] ?: alreadyOnboarded,
-            dismissedTips = p[Keys.DISMISSED_TIPS] ?: emptySet()
+            dismissedTips = p[Keys.DISMISSED_TIPS] ?: emptySet(),
+            autoCheckUpdates = p[Keys.AUTO_CHECK_UPDATES] ?: true,
+            lastUpdateCheckMillis = p[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L,
+            dismissedUpdateTag = p[Keys.DISMISSED_UPDATE_TAG] ?: ""
         )
     }
 
@@ -162,6 +171,18 @@ class VeloPrefs(private val context: Context) {
             val current = prefs[Keys.DISMISSED_TIPS] ?: emptySet()
             prefs[Keys.DISMISSED_TIPS] = current + tipId
         }
+    }
+
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
+    }
+
+    suspend fun setLastUpdateCheckMillis(millis: Long) {
+        context.veloDataStore.edit { it[Keys.LAST_UPDATE_CHECK_MILLIS] = millis }
+    }
+
+    suspend fun setDismissedUpdateTag(tag: String) {
+        context.veloDataStore.edit { it[Keys.DISMISSED_UPDATE_TAG] = tag }
     }
 
     suspend fun completeOnboarding(

@@ -1,8 +1,6 @@
 package com.velo.spend.ui.screens
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -55,6 +53,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -94,9 +93,13 @@ import com.velo.spend.data.model.CategoryEntity
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.repo.VeloRepository
 import com.velo.spend.data.util.AppIconManager
+import com.velo.spend.data.util.AppUpdateChecker
+import com.velo.spend.data.util.AppUpdateManager
 import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
+import com.velo.spend.data.util.UpdateErrorReason
+import com.velo.spend.data.util.UpdateState
 import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.service.BankNotificationListener
 import com.velo.spend.service.VeloReminderManager
@@ -107,11 +110,15 @@ import com.velo.spend.ui.components.VeloCard
 import com.velo.spend.ui.components.VeloHairline
 import com.velo.spend.ui.components.VeloSegmentedControl
 import com.velo.spend.ui.components.VeloTonalButton
+import com.velo.spend.ui.components.formatFileSizeMb
 import com.velo.spend.ui.components.formatMoney
+import com.velo.spend.ui.components.launchApkInstallWithFeedback
 import com.velo.spend.ui.theme.LocalVeloTheme
 import com.velo.spend.ui.theme.VeloThemes
+import com.velo.spend.ui.theme.themeByKey
 import com.velo.spend.ui.viewmodel.VeloUiState
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -142,7 +149,11 @@ fun SettingsScreen(
     onDismissNotif: (PendingNotificationEntity) -> Unit,
     onDismissAllNotifs: () -> Unit,
     onSaveCategory: (CategoryEntity, String?) -> Unit = { _, _ -> },
-    onDeleteCategory: (CategoryEntity) -> Unit = {}
+    onDeleteCategory: (CategoryEntity) -> Unit = {},
+    updateState: UpdateState = UpdateState.Idle,
+    onSetAutoCheckUpdates: (Boolean) -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val locale = LocaleHelper.activeLocale(ctx)
@@ -158,16 +169,7 @@ fun SettingsScreen(
     var notifAccessGranted by remember { mutableStateOf(checkNotifAccess()) }
     var batteryUnrestricted by remember { mutableStateOf(checkBatteryUnrestricted()) }
     val listenerConnected by BankNotificationListener.isConnected.collectAsStateWithLifecycle()
-    val appVersionName = remember(ctx) {
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                ctx.packageManager.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0)).versionName
-            } else {
-                @Suppress("DEPRECATION")
-                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
-            }
-        }.getOrNull().orEmpty().ifBlank { "1.2.0" }
-    }
+    val appVersionName = remember(ctx) { AppUpdateManager.currentVersionName(ctx) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -197,7 +199,6 @@ fun SettingsScreen(
     var showLanguagePicker by remember { mutableStateOf(false) }
     var showClearAlertsConfirm by remember { mutableStateOf(false) }
     var showCategoryManager by remember { mutableStateOf(false) }
-    var showObtainiumDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var creatingNewCategory by remember { mutableStateOf(false) }
     var pendingRestoreRawJson by remember { mutableStateOf<String?>(null) }
@@ -399,84 +400,147 @@ fun SettingsScreen(
             }
         }
 
-        // Luxury 6-Theme Picker
+        // Compact Appearance Card (Theme Swatch Bar + App Icon Strip)
         item {
+            val activeThemeSpec = remember(state.settings.themeKey) { themeByKey(state.settings.themeKey) }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(stringResource(R.string.settings_section_appearance))
                 VeloCard {
-                    VeloThemes.forEachIndexed { idx, spec ->
-                        val selected = state.settings.themeKey == spec.key
+                    Column(
+                        modifier = Modifier.padding(top = 14.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectTheme(spec.key) }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Dual-tone architectural swatch (surface + background + accent jewel dot)
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(if (!spec.isDark && !selected) spec.scheme.background.copy(alpha = 0.85f) else spec.scheme.background)
-                                    .border(
-                                        if (selected) 1.75.dp else 0.75.dp,
-                                        if (selected) spec.scheme.primary else if (!spec.isDark) androidx.compose.ui.graphics.Color(0xFFC8C2B8) else theme.hairline,
-                                        CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = activeThemeSpec.name,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = activeThemeSpec.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                color = theme.recessedSurface,
+                                shape = CircleShape
                             ) {
-                                Box(
+                                Text(
+                                    text = stringResource(
+                                        if (activeThemeSpec.isDark) R.string.settings_theme_mode_dark
+                                        else R.string.settings_theme_mode_light
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            VeloThemes.forEach { spec ->
+                                val selected = state.settings.themeKey == spec.key
+                                Column(
                                     modifier = Modifier
-                                        .size(18.dp)
-                                        .clip(CircleShape)
-                                        .background(spec.scheme.surface),
-                                    contentAlignment = Alignment.Center
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onSelectTheme(spec.key) }
+                                        .padding(vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
+                                            .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(spec.scheme.primary)
+                                            .background(
+                                                if (!spec.isDark && !selected) spec.scheme.background.copy(alpha = 0.88f)
+                                                else spec.scheme.background
+                                            )
+                                            .border(
+                                                width = if (selected) 2.dp else 0.75.dp,
+                                                color = if (selected) MaterialTheme.colorScheme.primary
+                                                else if (!spec.isDark) Color(0xFFC8C2B8)
+                                                else theme.hairline,
+                                                shape = CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(spec.scheme.surface),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (selected) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = stringResource(R.string.cd_selected),
+                                                    tint = spec.scheme.primary,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(9.dp)
+                                                        .clip(CircleShape)
+                                                        .background(spec.scheme.primary)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = spec.shortName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
-                            Spacer(Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(spec.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                Text(spec.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (selected) {
-                                Icon(Icons.Rounded.Check, contentDescription = stringResource(R.string.cd_selected), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                            }
                         }
-                        if (idx < VeloThemes.lastIndex) {
-                            VeloHairline(insetStart = 58.dp)
-                        }
-                    }
-                }
-            }
-        }
 
-        // Dynamic Home Screen App Icon Picker
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionHeader(stringResource(R.string.settings_section_app_icon))
-                VeloCard {
-                    Column(
-                        modifier = Modifier.padding(vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                        VeloHairline(insetStart = 16.dp)
+
+                        Text(
+                            text = stringResource(R.string.settings_section_app_icon).uppercase(locale),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(AppIconManager.options, key = { it.key }) { opt ->
                                 val selected = state.settings.appIconKey == opt.key
                                 Column(
                                     modifier = Modifier
-                                        .width(76.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .width(74.dp)
+                                        .clip(RoundedCornerShape(14.dp))
                                         .clickable {
                                             if (!selected) {
                                                 onSelectAppIcon(opt.key)
@@ -489,48 +553,38 @@ fun SettingsScreen(
                                         }
                                         .padding(vertical = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(62.dp)
-                                            .clip(RoundedCornerShape(18.dp))
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(15.dp))
                                             .background(if (selected) theme.elevatedSurface else Color.Transparent)
                                             .border(
                                                 width = if (selected) 1.5.dp else 0.75.dp,
                                                 color = if (selected) MaterialTheme.colorScheme.primary else theme.hairline,
-                                                shape = RoundedCornerShape(18.dp)
+                                                shape = RoundedCornerShape(15.dp)
                                             ),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        VeloBrandMark(size = 48.dp, iconKey = opt.key)
+                                        VeloBrandMark(size = 40.dp, iconKey = opt.key)
                                     }
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Text(
-                                            text = opt.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(4.dp)
-                                                .clip(CircleShape)
-                                                .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                        )
-                                    }
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
+
                         Text(
                             text = stringResource(R.string.settings_app_icon_hint),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
@@ -1029,14 +1083,14 @@ fun SettingsScreen(
             }
         }
 
-        // Updates & About (zero-permission browser link + Obtainium)
+        // Updates & About (in-app GitHub Releases auto-updater)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(stringResource(R.string.settings_section_updates))
                 VeloCard {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1048,91 +1102,223 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
+                            val badgePair: Pair<String, Color>? = when (val us = updateState) {
+                                is UpdateState.Checking -> stringResource(R.string.update_status_checking) to MaterialTheme.colorScheme.onSurfaceVariant
+                                is UpdateState.UpToDate -> stringResource(R.string.update_status_uptodate) to theme.incomeColor
+                                is UpdateState.Available -> stringResource(R.string.update_status_available, us.release.version) to MaterialTheme.colorScheme.primary
+                                is UpdateState.Downloading -> {
+                                    val p = us.progress
+                                    val lbl = if (p != null) stringResource(R.string.update_downloading_pct, (p * 100).toInt())
+                                    else stringResource(R.string.update_downloading)
+                                    lbl to MaterialTheme.colorScheme.primary
+                                }
+                                is UpdateState.ReadyToInstall -> stringResource(R.string.update_status_ready) to theme.incomeColor
+                                is UpdateState.Error -> stringResource(R.string.update_status_error) to theme.expenseColor
+                                UpdateState.Idle -> null
+                            }
+                            if (badgePair != null) {
+                                Surface(
+                                    color = badgePair.second.copy(alpha = 0.14f),
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = badgePair.first,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = badgePair.second,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
-                        Text(
-                            text = stringResource(R.string.settings_offline_only_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
+                        if (updateState is UpdateState.Downloading) {
+                            val prog = updateState.progress
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (prog != null) {
+                                    LinearProgressIndicator(
+                                        progress = { prog },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(CircleShape)
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.update_downloading_progress,
+                                            (prog * 100).toInt(),
+                                            formatFileSizeMb(updateState.downloadedBytes),
+                                            formatFileSizeMb(updateState.totalBytes)
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(5.dp)
+                                            .clip(CircleShape)
+                                    )
+                                }
+                            }
+                        } else {
+                            val subtitleText = when (val us = updateState) {
+                                is UpdateState.Error -> when (us.reason) {
+                                    UpdateErrorReason.CHECKSUM_MISMATCH -> stringResource(R.string.update_error_checksum)
+                                    UpdateErrorReason.INVALID_APK -> stringResource(R.string.update_error_invalid_apk)
+                                    UpdateErrorReason.NO_APK -> stringResource(R.string.update_error_no_apk)
+                                    UpdateErrorReason.INSTALL_FAILED -> stringResource(R.string.update_install_failed)
+                                    UpdateErrorReason.NETWORK -> stringResource(R.string.update_error_network)
+                                }
+                                is UpdateState.Available -> stringResource(R.string.update_available_hint, us.release.version)
+                                is UpdateState.ReadyToInstall -> stringResource(R.string.update_ready_hint, us.release.version)
+                                else -> stringResource(R.string.settings_updates_hint)
+                            }
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (updateState is UpdateState.Error) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(stringResource(R.string.settings_auto_check_updates), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    text = stringResource(R.string.settings_auto_check_updates_sub),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = state.settings.autoCheckUpdates,
+                                onCheckedChange = onSetAutoCheckUpdates,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    uncheckedTrackColor = theme.elevatedSurface,
+                                    uncheckedBorderColor = Color.Transparent
+                                )
+                            )
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            VeloTonalButton(
-                                onClick = {
-                                    runCatching {
-                                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/vytr09/velo/releases/latest")))
+                            when (val us = updateState) {
+                                is UpdateState.Available -> {
+                                    VeloTonalButton(
+                                        onClick = onOpenUpdateDialog,
+                                        accent = true,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            stringResource(R.string.update_btn_update_to, us.release.version),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
-                                },
-                                accent = true,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.settings_check_releases), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            VeloTonalButton(
-                                onClick = { showObtainiumDialog = true },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(stringResource(R.string.settings_obtainium_btn), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    VeloTonalButton(
+                                        onClick = onCheckForUpdates,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.settings_check_updates_btn), modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                is UpdateState.Downloading -> {
+                                    VeloTonalButton(
+                                        onClick = onOpenUpdateDialog,
+                                        accent = true,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(stringResource(R.string.update_btn_details), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                    VeloTonalButton(
+                                        onClick = { AppUpdateManager.cancelDownload() },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+                                is UpdateState.ReadyToInstall -> {
+                                    VeloTonalButton(
+                                        onClick = {
+                                            launchApkInstallWithFeedback(
+                                                context = ctx,
+                                                apkFile = File(us.apkPath),
+                                                onNeedPermission = onOpenUpdateDialog
+                                            )
+                                        },
+                                        accent = true,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            stringResource(R.string.update_install_now),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    VeloTonalButton(
+                                        onClick = onOpenUpdateDialog,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
+                                    ) {
+                                        Text(stringResource(R.string.update_btn_details), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
+                                else -> {
+                                    VeloTonalButton(
+                                        onClick = onCheckForUpdates,
+                                        enabled = updateState !is UpdateState.Checking,
+                                        accent = true,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            stringResource(
+                                                if (updateState is UpdateState.Checking) R.string.update_status_checking
+                                                else R.string.settings_check_updates_btn
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    VeloTonalButton(
+                                        onClick = {
+                                            runCatching {
+                                                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateChecker.RELEASES_WEB_URL)))
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
+                                    ) {
+                                        Text(stringResource(R.string.update_view_github), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
-
-    if (showObtainiumDialog) {
-        val repoUrl = "https://github.com/vytr09/velo"
-        AlertDialog(
-            onDismissRequest = { showObtainiumDialog = false },
-            title = { Text(stringResource(R.string.settings_obtainium_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_obtainium_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        color = theme.recessedSurface,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = repoUrl,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("Velo GitHub URL", repoUrl))
-                    Toast.makeText(ctx, ctx.getString(R.string.toast_repo_url_copied), Toast.LENGTH_SHORT).show()
-                    showObtainiumDialog = false
-                }) {
-                    Text(stringResource(R.string.settings_copy_repo_url))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showObtainiumDialog = false
-                    runCatching {
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://obtainium.imranr.dev/")))
-                    }
-                }) {
-                    Text(stringResource(R.string.settings_get_obtainium))
-                }
-            }
-        )
     }
 
     if (showCurrencyPicker) {

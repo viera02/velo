@@ -456,7 +456,7 @@
     <string name="onboarding_subtitle">Chọn thiết lập ban đầu. Bạn có thể đổi lại sau trong Tùy chỉnh.</string>
     <string name="onboarding_step_counter">Bước %1$d/%2$d</string>
     <string name="onboarding_s1_subtitle">Chọn ngôn ngữ và giao diện. Bạn có thể đổi lại bất cứ lúc nào trong Tùy chỉnh.</string>
-    <string name="onboarding_privacy_detail">Hoạt động hoàn toàn ngoại tuyến. Velo không xin quyền Internet nên dữ liệu chỉ nằm trên máy này.</string>
+    <string name="onboarding_privacy_detail">Số dư, lịch sử và thông báo ngân hàng chỉ lưu trên máy này. Kết nối mạng chỉ dùng để kiểm tra bản cập nhật từ GitHub Releases.</string>
     <string name="onboarding_step_language">NGÔN NGỮ</string>
     <string name="onboarding_step_currency">TIỀN TỆ CHÍNH</string>
     <string name="onboarding_step_theme">GIAO DIỆN</string>
@@ -629,7 +629,7 @@
     <string name="guide_more_backup_title">Khóa ứng dụng và sao lưu dữ liệu</string>
     <string name="guide_more_backup_body">Khóa Velo bằng sinh trắc học hoặc mã PIN 4 số, và xuất bản sao lưu JSON đầy đủ hoặc file CSV bất cứ lúc nào trong Tùy chỉnh.</string>
 
-    <!-- Bank Listener Reliability & Offline Updates -->
+    <!-- Bank Listener Reliability & In-App Updates -->
     <string name="settings_listener_paused">Hệ thống tạm dừng</string>
     <string name="settings_listener_paused_hint">Android đã dừng dịch vụ nền. Chạm Kết nối lại hoặc đặt Pin ở mức Không hạn chế để không bỏ lỡ thông báo ngân hàng.</string>
     <string name="settings_listener_reconnect">Kết nối lại</string>
@@ -640,12 +640,37 @@
     <string name="toast_listener_scanned">Đã kiểm tra các thông báo ngân hàng hiện có</string>
     <string name="settings_section_updates">Cập nhật &amp; Giới thiệu</string>
     <string name="settings_version_label">Velo v%1$s</string>
-    <string name="settings_offline_only_hint">Hoàn toàn ngoại tuyến. Velo không có quyền truy cập internet và không gửi dữ liệu ra ngoài.</string>
-    <string name="settings_check_releases">Bản phát hành GitHub</string>
-    <string name="settings_obtainium_btn">Tự động cập nhật</string>
-    <string name="settings_obtainium_title">Cập nhật tự động qua Obtainium</string>
-    <string name="settings_obtainium_body">Velo chạy ngoại tuyến và không xin quyền internet. Để nhận bản cập nhật tự động từ GitHub Releases, hãy dán đường dẫn kho mã nguồn Velo vào ứng dụng Obtainium.</string>
-    <string name="settings_copy_repo_url">Sao chép link repo</string>
-    <string name="settings_get_obtainium">Tải Obtainium</string>
-    <string name="toast_repo_url_copied">Đã sao chép đường dẫn GitHub</string>
+    <string name="settings_theme_mode_dark">Tối</string>
+    <string name="settings_theme_mode_light">Sáng</string>
+    <string name="settings_updates_hint">Chỉ kiểm tra bản APK mới trên GitHub Releases. Dữ liệu tài chính vẫn ở lại trên máy bạn.</string>
+    <string name="settings_auto_check_updates">Tự kiểm tra khi mở ứng dụng</string>
+    <string name="settings_auto_check_updates_sub">Tự kiểm tra GitHub Releases chạy nền vài giờ một lần</string>
+    <string name="settings_check_updates_btn">Kiểm tra cập nhật</string>
+    <string name="update_view_github">GitHub</string>
+    <string name="update_status_checking">Đang kiểm tra…</string>
+    <string name="update_status_uptodate">Đã mới nhất</string>
+    <string name="update_status_available">Có bản v%1$s</string>
+    <string name="update_status_ready">Sẵn sàng cài đặt</string>
+    <string name="update_status_error">Kiểm tra lỗi</string>
+    <string name="update_available_hint">Đã có Velo v%1$s trên GitHub. Tải và cập nhật trực tiếp mà không mất dữ liệu.</string>
+    <string name="update_ready_hint">Đã tải và xác thực Velo v%1$s. Chạm Cài đặt để hoàn tất.</string>
+    <string name="update_btn_update_to">Cập nhật v%1$s</string>
+    <string name="update_btn_details">Chi tiết</string>
+    <string name="update_banner_title">Có bản cập nhật v%1$s</string>
+    <string name="update_banner_sub">Chạm để xem thay đổi và cập nhật trực tiếp</string>
+    <string name="update_banner_ready">Đã tải xong, sẵn sàng cài đặt</string>
+    <string name="update_dialog_title">Velo v%1$s</string>
+    <string name="update_dialog_meta">%1$s · %2$s</string>
+    <string name="update_download_install">Tải &amp; cài đặt</string>
+    <string name="update_install_now">Cài đặt ngay</string>
+    <string name="update_downloading">Đang tải bản cập nhật…</string>
+    <string name="update_downloading_pct">Đang tải %1$d%%</string>
+    <string name="update_downloading_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="update_unknown_sources_hint">Hãy bật quyền cho phép Velo cài đặt ứng dụng trong Cài đặt Android, rồi quay lại đây để tiếp tục.</string>
+    <string name="update_allow_installs">Cấp quyền cài đặt</string>
+    <string name="update_error_network">Không thể kết nối GitHub. Hãy kiểm tra mạng và thử lại.</string>
+    <string name="update_error_no_apk">Không tìm thấy tệp APK trong bản phát hành mới nhất.</string>
+    <string name="update_error_checksum">Tệp tải về không khớp mã kiểm tra SHA-256 của bản phát hành.</string>
+    <string name="update_error_invalid_apk">Tệp tải về không phải gói cài đặt Android hợp lệ.</string>
+    <string name="update_install_failed">Không thể mở trình cài đặt Android cho tệp APK này.</string>
 </resources>
