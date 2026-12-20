@@ -63,6 +63,7 @@ import com.velo.spend.data.model.DebtEntity
 import com.velo.spend.data.model.RecurringEntity
 import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.localizedCategoryName
@@ -135,8 +136,9 @@ fun PlanningScreen(
         val pdEnabled = state.settings.paydayCycleEnabled
         val pdDay = state.settings.paydayDay
         val pdShift = state.settings.paydayShiftBusinessDay
+        val holidayCal = HolidayCalendar.fromCode(state.settings.paydayHolidayRegion)
         state.transactions.filter {
-            it.type == "expense" && PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift) == state.selectedMonth
+            it.type == "expense" && PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift, holidayCal) == state.selectedMonth
         }
     }
     fun txBase(amount: Long, walletId: Long, txCurrency: String = baseCurrency): Long {
@@ -241,7 +243,8 @@ fun PlanningScreen(
                                     state.settings.paydayCycleEnabled,
                                     state.settings.paydayDay,
                                     state.settings.paydayShiftBusinessDay,
-                                    locale
+                                    locale,
+                                    HolidayCalendar.fromCode(state.settings.paydayHolidayRegion)
                                 )
                             }
                             VeloCycleArrowBar(

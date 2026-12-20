@@ -86,11 +86,22 @@ class BankNotificationListener : NotificationListenerService() {
         if (text.isBlank() && title.isBlank()) return
 
         val repo = (application as? VeloApp)?.repository ?: return
-        val disabledPackages = runCatching { repo.prefs.getSettingsOnce().disabledBankPackages }.getOrDefault(emptySet())
+        val settings = runCatching { repo.prefs.getSettingsOnce() }.getOrNull()
+        val disabledPackages = settings?.disabledBankPackages ?: emptySet()
+        val customBankApps = settings?.customBankApps ?: emptyMap()
         val postTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
-        val isKnownFinanceApp = BankNotificationParser.knownFinancePackages.containsKey(pkg)
+        val isKnownFinanceApp = BankNotificationParser.knownFinancePackages.containsKey(pkg) ||
+            customBankApps.containsKey(pkg)
 
-        when (val result = BankNotificationParser.parseWithOutcome(pkg, title, text, disabledPackages)) {
+        when (
+            val result = BankNotificationParser.parseWithOutcome(
+                pkg = pkg,
+                rawTitle = title,
+                rawText = text,
+                disabledPackages = disabledPackages,
+                customFinancePackages = customBankApps
+            )
+        ) {
             is BankParseResult.Skipped -> {
                 if (isKnownFinanceApp && result.reason != ParseSkipReason.EMPTY && result.reason != ParseSkipReason.UNKNOWN_APP) {
                     val outcomeKey = when (result.reason) {

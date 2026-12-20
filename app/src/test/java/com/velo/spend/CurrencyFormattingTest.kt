@@ -18,16 +18,31 @@ import java.util.Locale
 class CurrencyFormattingTest {
 
     @Test
-    fun currencyRegistry_has12SupportedCurrenciesWithExpectedDecimals() {
-        assertEquals(12, CurrencyRegistry.all.size)
+    fun currencyRegistry_has19SupportedCurrenciesWithExpectedDecimals() {
+        assertEquals(19, CurrencyRegistry.all.size)
         assertEquals(0, CurrencyRegistry.decimalsOf("VND"))
         assertEquals(0, CurrencyRegistry.decimalsOf("JPY"))
         assertEquals(0, CurrencyRegistry.decimalsOf("KRW"))
         assertEquals(0, CurrencyRegistry.decimalsOf("IDR"))
+        assertEquals(0, CurrencyRegistry.decimalsOf("TWD"))
         assertEquals(2, CurrencyRegistry.decimalsOf("USD"))
         assertEquals(2, CurrencyRegistry.decimalsOf("EUR"))
         assertEquals(2, CurrencyRegistry.decimalsOf("GBP"))
         assertEquals(2, CurrencyRegistry.decimalsOf("SGD"))
+        assertEquals(2, CurrencyRegistry.decimalsOf("MYR"))
+        assertEquals(2, CurrencyRegistry.decimalsOf("PHP"))
+        assertEquals(2, CurrencyRegistry.decimalsOf("INR"))
+        assertEquals(2, CurrencyRegistry.decimalsOf("CHF"))
+        assertEquals(2, CurrencyRegistry.decimalsOf("NZD"))
+        assertEquals(2, CurrencyRegistry.decimalsOf("HKD"))
+
+        assertEquals("VND", CurrencyRegistry.suggestedCurrencyForLocale(Locale("vi", "VN")))
+        assertEquals("USD", CurrencyRegistry.suggestedCurrencyForLocale(Locale.US))
+        assertEquals("GBP", CurrencyRegistry.suggestedCurrencyForLocale(Locale.UK))
+        assertEquals("EUR", CurrencyRegistry.suggestedCurrencyForLocale(Locale.GERMANY))
+        assertEquals("JPY", CurrencyRegistry.suggestedCurrencyForLocale(Locale.JAPAN))
+        assertEquals("MYR", CurrencyRegistry.suggestedCurrencyForLocale(Locale("ms", "MY")))
+        assertEquals("INR", CurrencyRegistry.suggestedCurrencyForLocale(Locale("en", "IN")))
     }
 
     @Test

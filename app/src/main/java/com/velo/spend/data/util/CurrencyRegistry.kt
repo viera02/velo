@@ -238,6 +238,125 @@ object CurrencyRegistry {
                 500_000L to "500k",
                 1_000_000L to "1M"
             )
+        ),
+        CurrencySpec(
+            code = "MYR",
+            symbol = "RM",
+            nameEn = "Malaysian Ringgit",
+            nameVi = "Ringgit Malaysia",
+            decimals = 2,
+            symbolAfter = false,
+            defaultRateToVnd = 5_750.0,
+            quickPresetsMinor = listOf(
+                1_000L to "RM10",
+                2_000L to "RM20",
+                5_000L to "RM50",
+                10_000L to "RM100",
+                20_000L to "RM200",
+                50_000L to "RM500"
+            )
+        ),
+        CurrencySpec(
+            code = "PHP",
+            symbol = "₱",
+            nameEn = "Philippine Peso",
+            nameVi = "Peso Philippines",
+            decimals = 2,
+            symbolAfter = false,
+            defaultRateToVnd = 440.0,
+            quickPresetsMinor = listOf(
+                10_000L to "₱100",
+                20_000L to "₱200",
+                50_000L to "₱500",
+                100_000L to "₱1k",
+                200_000L to "₱2k",
+                500_000L to "₱5k"
+            )
+        ),
+        CurrencySpec(
+            code = "INR",
+            symbol = "₹",
+            nameEn = "Indian Rupee",
+            nameVi = "Rupee Ấn Độ",
+            decimals = 2,
+            symbolAfter = false,
+            defaultRateToVnd = 300.0,
+            quickPresetsMinor = listOf(
+                10_000L to "₹100",
+                20_000L to "₹200",
+                50_000L to "₹500",
+                100_000L to "₹1k",
+                200_000L to "₹2k",
+                500_000L to "₹5k"
+            )
+        ),
+        CurrencySpec(
+            code = "CHF",
+            symbol = "CHF ",
+            nameEn = "Swiss Franc",
+            nameVi = "Franc Thụy Sĩ",
+            decimals = 2,
+            symbolAfter = false,
+            defaultRateToVnd = 28_900.0,
+            quickPresetsMinor = listOf(
+                500L to "5",
+                1_000L to "10",
+                2_000L to "20",
+                5_000L to "50",
+                10_000L to "100",
+                20_000L to "200"
+            )
+        ),
+        CurrencySpec(
+            code = "NZD",
+            symbol = "NZ$",
+            nameEn = "New Zealand Dollar",
+            nameVi = "Đô la New Zealand",
+            decimals = 2,
+            symbolAfter = false,
+            defaultRateToVnd = 15_100.0,
+            quickPresetsMinor = listOf(
+                500L to "NZ$5",
+                1_000L to "NZ$10",
+                2_000L to "NZ$20",
+                5_000L to "NZ$50",
+                10_000L to "NZ$100",
+                20_000L to "NZ$200"
+            )
+        ),
+        CurrencySpec(
+            code = "HKD",
+            symbol = "HK$",
+            nameEn = "Hong Kong Dollar",
+            nameVi = "Đô la Hồng Kông",
+            decimals = 2,
+            symbolAfter = false,
+            defaultRateToVnd = 3_270.0,
+            quickPresetsMinor = listOf(
+                2_000L to "HK$20",
+                5_000L to "HK$50",
+                10_000L to "HK$100",
+                20_000L to "HK$200",
+                50_000L to "HK$500",
+                100_000L to "HK$1k"
+            )
+        ),
+        CurrencySpec(
+            code = "TWD",
+            symbol = "NT$",
+            nameEn = "New Taiwan Dollar",
+            nameVi = "Đô la Đài Loan",
+            decimals = 0,
+            symbolAfter = false,
+            defaultRateToVnd = 785.0,
+            quickPresetsMinor = listOf(
+                100L to "NT$100",
+                200L to "NT$200",
+                500L to "NT$500",
+                1_000L to "NT$1k",
+                2_000L to "NT$2k",
+                5_000L to "NT$5k"
+            )
         )
     )
 
@@ -321,6 +440,37 @@ object CurrencyRegistry {
         return rounded.trimEnd('0').trimEnd('.')
     }
 
+    /** Suggests the most natural default currency from a device locale. */
+    fun suggestedCurrencyForLocale(locale: Locale): String {
+        val country = locale.country.uppercase(Locale.US)
+        val lang = locale.language.lowercase(Locale.US)
+        return when {
+            country == "VN" || (country.isEmpty() && lang == "vi") -> "VND"
+            country == "JP" || (country.isEmpty() && lang == "ja") -> "JPY"
+            country == "KR" || (country.isEmpty() && lang == "ko") -> "KRW"
+            country == "GB" -> "GBP"
+            country == "SG" -> "SGD"
+            country == "AU" -> "AUD"
+            country == "CA" -> "CAD"
+            country == "NZ" -> "NZD"
+            country == "HK" -> "HKD"
+            country == "TW" -> "TWD"
+            country == "MY" -> "MYR"
+            country == "PH" -> "PHP"
+            country == "IN" -> "INR"
+            country == "CH" -> "CHF"
+            country == "TH" || (country.isEmpty() && lang == "th") -> "THB"
+            country == "CN" || (country.isEmpty() && lang == "zh") -> "CNY"
+            country == "ID" || (country.isEmpty() && lang == "id") -> "IDR"
+            country in setOf(
+                "DE", "FR", "IT", "ES", "NL", "BE", "AT", "PT", "IE", "FI", "GR",
+                "LU", "SK", "SI", "EE", "LV", "LT", "CY", "MT", "HR"
+            ) -> "EUR"
+            country == "US" -> "USD"
+            else -> "USD"
+        }
+    }
+
     /** Default goal contribution suggestion in minor units for the active currency. */
     fun defaultContributionMinor(currency: String): Long {
         val spec = get(currency)
@@ -329,8 +479,13 @@ object CurrencyRegistry {
             "IDR" -> 500_000L
             "KRW" -> 50_000L
             "JPY" -> 5_000L
+            "TWD" -> 1_000L
             "THB" -> 50_000L // 500.00 THB
             "CNY" -> 50_000L // 500.00 CNY
+            "PHP" -> 100_000L // 1,000.00 PHP
+            "INR" -> 100_000L // 1,000.00 INR
+            "MYR" -> 10_000L // 100.00 MYR
+            "HKD" -> 50_000L // 500.00 HKD
             else -> if (spec.decimals == 2) 5_000L else 100L // 50.00
         }
     }

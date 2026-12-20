@@ -27,6 +27,7 @@ data class AppSettings(
     val paydayCycleEnabled: Boolean = true,
     val paydayDay: Int = 25,
     val paydayShiftBusinessDay: Boolean = true,
+    val paydayHolidayRegion: String = "vn",
     val remindersEnabled: Boolean = true,
     val lastBackupMillis: Long = 0L,
     val lastReminderDateIso: String = "",
@@ -39,6 +40,7 @@ data class AppSettings(
     val lastUpdateCheckMillis: Long = 0L,
     val dismissedUpdateTag: String = "",
     val disabledBankPackages: Set<String> = emptySet(),
+    val customBankApps: Map<String, String> = emptyMap(),
     val bankWalletOverrides: Map<String, Long> = emptyMap()
 )
 
@@ -56,6 +58,7 @@ class VeloPrefs(private val context: Context) {
         val PAYDAY_CYCLE_ENABLED = booleanPreferencesKey("payday_cycle_enabled")
         val PAYDAY_DAY = intPreferencesKey("payday_day")
         val PAYDAY_SHIFT_BIZ = booleanPreferencesKey("payday_shift_biz")
+        val PAYDAY_HOLIDAY_REGION = stringPreferencesKey("payday_holiday_region_v1")
         val REMINDERS_ENABLED = booleanPreferencesKey("reminders_enabled")
         val LAST_BACKUP_MILLIS = longPreferencesKey("last_backup_millis")
         val LAST_REMINDER_DATE = stringPreferencesKey("last_reminder_date")
@@ -68,17 +71,21 @@ class VeloPrefs(private val context: Context) {
         val LAST_UPDATE_CHECK_MILLIS = longPreferencesKey("last_update_check_millis_v1")
         val DISMISSED_UPDATE_TAG = stringPreferencesKey("dismissed_update_tag_v1")
         val DISABLED_BANK_PACKAGES = stringSetPreferencesKey("disabled_bank_packages_v1")
+        val CUSTOM_BANK_APPS = stringSetPreferencesKey("custom_bank_apps_v1")
         val BANK_WALLET_OVERRIDES = stringSetPreferencesKey("bank_wallet_overrides_v1")
     }
 
     val settingsFlow: Flow<AppSettings> = context.veloDataStore.data.map { p ->
         val alreadyOnboarded = p[Keys.ONBOARDING_COMPLETED] ?: (p[Keys.SEEDED] ?: false)
+        val savedCurrency = p[Keys.CURRENCY] ?: "VND"
+        val defaultHolidayRegion = p[Keys.PAYDAY_HOLIDAY_REGION]
+            ?: if (savedCurrency.equals("VND", ignoreCase = true)) "vn" else "none"
         AppSettings(
             themeKey = p[Keys.THEME] ?: "obsidian_emerald",
             appIconKey = p[Keys.APP_ICON] ?: "wallet",
             hideBalances = p[Keys.HIDE_BALANCES] ?: false,
             showSpendableHero = p[Keys.SHOW_SPENDABLE_HERO] ?: false,
-            defaultCurrency = p[Keys.CURRENCY] ?: "VND",
+            defaultCurrency = savedCurrency,
             languageTag = p[Keys.LANGUAGE_TAG] ?: "",
             pinCode = p[Keys.PIN_CODE] ?: "",
             biometricEnabled = p[Keys.BIOMETRIC] ?: false,
@@ -86,6 +93,7 @@ class VeloPrefs(private val context: Context) {
             paydayCycleEnabled = p[Keys.PAYDAY_CYCLE_ENABLED] ?: true,
             paydayDay = p[Keys.PAYDAY_DAY] ?: 25,
             paydayShiftBusinessDay = p[Keys.PAYDAY_SHIFT_BIZ] ?: true,
+            paydayHolidayRegion = defaultHolidayRegion,
             remindersEnabled = p[Keys.REMINDERS_ENABLED] ?: true,
             lastBackupMillis = p[Keys.LAST_BACKUP_MILLIS] ?: 0L,
             lastReminderDateIso = p[Keys.LAST_REMINDER_DATE] ?: "",
@@ -98,6 +106,7 @@ class VeloPrefs(private val context: Context) {
             lastUpdateCheckMillis = p[Keys.LAST_UPDATE_CHECK_MILLIS] ?: 0L,
             dismissedUpdateTag = p[Keys.DISMISSED_UPDATE_TAG] ?: "",
             disabledBankPackages = p[Keys.DISABLED_BANK_PACKAGES] ?: emptySet(),
+            customBankApps = parseCustomBankApps(p[Keys.CUSTOM_BANK_APPS] ?: emptySet()),
             bankWalletOverrides = parseBankWalletOverrides(p[Keys.BANK_WALLET_OVERRIDES] ?: emptySet())
         )
     }
@@ -128,11 +137,25 @@ class VeloPrefs(private val context: Context) {
         context.veloDataStore.edit { it[Keys.LANGUAGE_TAG] = tag }
     }
 
-    suspend fun setPaydayCycle(enabled: Boolean, day: Int, shiftBusinessDay: Boolean) {
+    suspend fun setPaydayCycle(
+        enabled: Boolean,
+        day: Int,
+        shiftBusinessDay: Boolean,
+        holidayRegion: String? = null
+    ) {
         context.veloDataStore.edit {
             it[Keys.PAYDAY_CYCLE_ENABLED] = enabled
             it[Keys.PAYDAY_DAY] = day.coerceIn(1, 28)
             it[Keys.PAYDAY_SHIFT_BIZ] = shiftBusinessDay
+            if (holidayRegion != null) {
+                it[Keys.PAYDAY_HOLIDAY_REGION] = holidayRegion
+            }
+        }
+    }
+
+    suspend fun setPaydayHolidayRegion(regionCode: String) {
+        context.veloDataStore.edit {
+            it[Keys.PAYDAY_HOLIDAY_REGION] = regionCode.trim().lowercase()
         }
     }
 
@@ -198,6 +221,45 @@ class VeloPrefs(private val context: Context) {
         }
     }
 
+    suspend fun addCustomBankApp(pkg: String, label: String) {
+        val cleanPkg = pkg.trim()
+        val cleanLabel = label.trim().ifBlank { cleanPkg.substringAfterLast('.') }.replace("|", " ")
+        if (cleanPkg.isEmpty()) return
+        context.veloDataStore.edit { prefs ->
+            val current = parseCustomBankApps(prefs[Keys.CUSTOM_BANK_APPS] ?: emptySet()).toMutableMap()
+            current[cleanPkg] = cleanLabel
+            prefs[Keys.CUSTOM_BANK_APPS] = current.entries.map { "${it.key}|${it.value}" }.toSet()
+            val disabled = prefs[Keys.DISABLED_BANK_PACKAGES] ?: emptySet()
+            prefs[Keys.DISABLED_BANK_PACKAGES] = disabled - cleanPkg
+        }
+    }
+
+    suspend fun removeCustomBankApp(pkg: String) {
+        val cleanPkg = pkg.trim()
+        if (cleanPkg.isEmpty()) return
+        context.veloDataStore.edit { prefs ->
+            val current = parseCustomBankApps(prefs[Keys.CUSTOM_BANK_APPS] ?: emptySet()).toMutableMap()
+            current.remove(cleanPkg)
+            prefs[Keys.CUSTOM_BANK_APPS] = current.entries.map { "${it.key}|${it.value}" }.toSet()
+            val disabled = prefs[Keys.DISABLED_BANK_PACKAGES] ?: emptySet()
+            prefs[Keys.DISABLED_BANK_PACKAGES] = disabled - cleanPkg
+        }
+    }
+
+    private fun parseCustomBankApps(raw: Set<String>): Map<String, String> {
+        if (raw.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, String>(raw.size)
+        for (entry in raw) {
+            val idx = entry.indexOf('|')
+            if (idx > 0) {
+                val pkg = entry.substring(0, idx).trim()
+                val label = entry.substring(idx + 1).trim()
+                if (pkg.isNotEmpty()) out[pkg] = label.ifBlank { pkg.substringAfterLast('.') }
+            }
+        }
+        return out
+    }
+
     suspend fun setBankWalletOverride(pkg: String, walletId: Long) {
         if (pkg.isBlank() || walletId <= 0L) return
         context.veloDataStore.edit { prefs ->
@@ -226,7 +288,8 @@ class VeloPrefs(private val context: Context) {
         languageTag: String,
         themeKey: String,
         paydayEnabled: Boolean,
-        paydayDay: Int
+        paydayDay: Int,
+        holidayRegion: String = if (currency.equals("VND", ignoreCase = true)) "vn" else "none"
     ) {
         context.veloDataStore.edit {
             val wasSeeded = it[Keys.SEEDED] ?: false
@@ -235,6 +298,7 @@ class VeloPrefs(private val context: Context) {
             it[Keys.THEME] = themeKey
             it[Keys.PAYDAY_CYCLE_ENABLED] = paydayEnabled
             it[Keys.PAYDAY_DAY] = paydayDay.coerceIn(1, 28)
+            it[Keys.PAYDAY_HOLIDAY_REGION] = holidayRegion.trim().lowercase()
             it[Keys.ONBOARDING_COMPLETED] = true
             if (!wasSeeded && it[Keys.STARTER_CHECKLIST_DISMISSED] == null) {
                 it[Keys.STARTER_CHECKLIST_DISMISSED] = false

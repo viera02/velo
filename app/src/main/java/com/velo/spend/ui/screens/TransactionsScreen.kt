@@ -52,6 +52,7 @@ import com.velo.spend.R
 import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.util.CategoryLocalization
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.localizedCategoryName
@@ -92,9 +93,10 @@ fun TransactionsScreen(
         val pdEnabled = state.settings.paydayCycleEnabled
         val pdDay = state.settings.paydayDay
         val pdShift = state.settings.paydayShiftBusinessDay
+        val holidayCal = HolidayCalendar.fromCode(state.settings.paydayHolidayRegion)
         state.transactions.filter { tx ->
             val monthOk = query.isNotBlank() ||
-                PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift) == state.selectedMonth
+                PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift, holidayCal) == state.selectedMonth
             val typeOk = typeFilter == "all" || tx.type == typeFilter
             val walletOk = walletFilterId == null || tx.walletId == walletFilterId || tx.toWalletId == walletFilterId
             val catOk = categoryFilter == null || tx.categoryName.equals(categoryFilter, ignoreCase = true)
@@ -185,7 +187,8 @@ fun TransactionsScreen(
                         state.settings.paydayCycleEnabled,
                         state.settings.paydayDay,
                         state.settings.paydayShiftBusinessDay,
-                        locale
+                        locale,
+                        HolidayCalendar.fromCode(state.settings.paydayHolidayRegion)
                     )
                 }
                 Text(

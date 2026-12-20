@@ -12,6 +12,7 @@ import com.velo.spend.R
 import com.velo.spend.data.db.VeloDatabase
 import com.velo.spend.data.prefs.VeloPrefs
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.ui.components.formatMoney
@@ -53,7 +54,8 @@ class VeloWidgetProvider : AppWidgetProvider() {
                 val pdEnabled = settings.paydayCycleEnabled
                 val pdDay = settings.paydayDay
                 val pdShift = settings.paydayShiftBusinessDay
-                val curCycleKey = PaydayCycle.cycleKeyForDate(today, pdEnabled, pdDay, pdShift)
+                val holidayCal = HolidayCalendar.fromCode(settings.paydayHolidayRegion)
+                val curCycleKey = PaydayCycle.cycleKeyForDate(today, pdEnabled, pdDay, pdShift, holidayCal)
 
                 var totalBase = 0L
                 for (w in wallets.filter { it.includeInTotal }) {
@@ -88,7 +90,7 @@ class VeloWidgetProvider : AppWidgetProvider() {
                 }
                 val cycleSpent = txs.filter { tx ->
                     tx.type == "expense" &&
-                        PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift) == curCycleKey
+                        PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift, holidayCal) == curCycleKey
                 }.sumOf { tx ->
                     val w = walletsById[tx.walletId]
                     val fromCur = w?.currency ?: tx.currency

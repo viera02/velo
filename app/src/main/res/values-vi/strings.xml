@@ -345,7 +345,7 @@
     <string name="settings_listener_status">Trạng thái dịch vụ</string>
     <string name="settings_listener_connected">Đã kết nối</string>
     <string name="settings_listener_disabled">Chưa bật</string>
-    <string name="settings_autocapture_hint">Lọc tin quảng cáo, gộp thông báo QR và biến động số dư trùng nhau, tự khớp tài khoản VCB, MB, MoMo.</string>
+    <string name="settings_autocapture_hint">Lọc tin quảng cáo, gộp thông báo thẻ và ngân hàng trùng nhau, tự khớp với tài khoản của bạn.</string>
     <string name="settings_auto_approve">Tự động duyệt thông báo</string>
     <string name="settings_grant_access">Cấp quyền</string>
     <string name="settings_test_alert">Thử thông báo</string>
@@ -355,7 +355,7 @@
     <string name="settings_payday_sub_on">%1$s · Kỳ lương kế: %2$s</string>
     <string name="settings_payday_sub_off">Tháng dương lịch (từ ngày 1 đến cuối tháng)</string>
     <string name="settings_payday_day_label">NGÀY NHẬN LƯƠNG TRONG THÁNG</string>
-    <string name="settings_payday_shift">Lùi ngày cuối tuần &amp; lễ VN</string>
+    <string name="settings_payday_shift">Lùi ngày cuối tuần &amp; ngày lễ</string>
     <string name="settings_payday_shift_sub">Chuyển ngày lương trùng cuối tuần hoặc ngày lễ về ngày làm việc trước đó</string>
     <string name="settings_reminders">Nhắc hóa đơn &amp; đáo hạn</string>
     <string name="settings_reminders_sub">Nhắc trên máy trước 3 ngày đến hạn hóa đơn và 7 ngày đáo hạn tiết kiệm</string>
@@ -391,7 +391,7 @@
     <string name="toast_csv_exported">Đã xuất tệp CSV</string>
     <string name="toast_export_failed">Xuất tệp thất bại: %1$s</string>
     <string name="toast_imported_txs">Đã nhập %1$d giao dịch mới</string>
-    <string name="toast_invalid_json">Tệp sao lưu JSON không hợp lệ</string>
+    <string name="toast_invalid_json">Tệp sao lưu hoặc CSV không hợp lệ</string>
     <string name="toast_share_failed">Chia sẻ thất bại: %1$s</string>
     <string name="toast_restored_snapshot">Đã khôi phục %1$d tài khoản và %2$d giao dịch</string>
     <string name="toast_restore_failed">Khôi phục thất bại: %1$s</string>
@@ -726,4 +726,29 @@
     <string name="toast_moved_tx_to_wallet">Đã chuyển sang %1$s</string>
     <string name="toast_deleted_duplicate_tx">Đã xóa giao dịch</string>
     <string name="toast_added_balance_adjustment">Đã thêm điều chỉnh %1$s vào %2$s</string>
+    <string name="settings_holiday_calendar_label">Lịch ngày lễ</string>
+    <string name="holiday_cal_none">Chỉ cuối tuần</string>
+    <string name="holiday_cal_vn">Việt Nam</string>
+    <string name="holiday_cal_us">Mỹ</string>
+    <string name="holiday_cal_uk">Anh</string>
+    <string name="holiday_cal_sg">Singapore</string>
+    <string name="holiday_cal_jp">Nhật Bản</string>
+    <string name="settings_add_any_app">Thêm ứng dụng bất kỳ</string>
+    <string name="settings_search_apps_hint">Tìm ngân hàng hoặc ví điện tử</string>
+    <string name="settings_custom_apps_section">Ứng dụng tự thêm</string>
+    <string name="settings_installed_banks_section">Đã cài trên máy</string>
+    <string name="settings_other_banks_section">Ngân hàng hỗ trợ khác</string>
+    <string name="settings_pick_app_title">Chọn ứng dụng cần theo dõi</string>
+    <string name="settings_pick_app_hint">Velo sẽ đọc thông báo giao dịch của ứng dụng này ngay trên máy.</string>
+    <string name="settings_pick_app_loading">Đang tải danh sách ứng dụng…</string>
+    <string name="toast_added_custom_app">Đã bắt đầu theo dõi %1$s</string>
+    <string name="toast_removed_custom_app">Đã ngừng theo dõi %1$s</string>
+    <string name="csv_import_title">Nhập giao dịch từ CSV</string>
+    <string name="csv_import_summary">Tìm thấy %1$d giao dịch (%2$s) bằng %3$s.</string>
+    <string name="csv_import_skipped_note">Sẽ bỏ qua %1$d dòng trống hoặc không đọc được.</string>
+    <string name="csv_import_wallet_label">Nhập vào tài khoản</string>
+    <string name="csv_import_use_csv_wallets">Tự khớp hoặc tạo tài khoản theo CSV</string>
+    <string name="csv_import_action">Nhập %1$d</string>
+    <string name="toast_csv_imported">Đã nhập %1$d giao dịch từ CSV</string>
+    <string name="toast_csv_empty">Không tìm thấy giao dịch hợp lệ trong tệp CSV</string>
 </resources>

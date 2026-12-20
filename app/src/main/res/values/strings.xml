@@ -345,7 +345,7 @@
     <string name="settings_listener_status">Listener Status</string>
     <string name="settings_listener_connected">Connected</string>
     <string name="settings_listener_disabled">Not enabled</string>
-    <string name="settings_autocapture_hint">Filters out bank promos, merges duplicate QR and balance alerts, and matches VCB, MB, and MoMo accounts.</string>
+    <string name="settings_autocapture_hint">Filters out bank promos, merges duplicate card and bank alerts, and matches your accounts automatically.</string>
     <string name="settings_auto_approve">Auto-approve alerts</string>
     <string name="settings_grant_access">Grant Access</string>
     <string name="settings_test_alert">Test Alert</string>
@@ -355,7 +355,7 @@
     <string name="settings_payday_sub_on">%1$s · Next pay %2$s</string>
     <string name="settings_payday_sub_off">Calendar month (1st to month end)</string>
     <string name="settings_payday_day_label">PAYDAY DAY OF MONTH</string>
-    <string name="settings_payday_shift">Shift weekends &amp; VN holidays</string>
+    <string name="settings_payday_shift">Shift weekends &amp; holidays</string>
     <string name="settings_payday_shift_sub">Moves weekend or holiday paydays to the previous business day</string>
     <string name="settings_reminders">Bill &amp; Maturity Reminders</string>
     <string name="settings_reminders_sub">Local alerts 3 days before bills and 7 days before term maturity</string>
@@ -391,7 +391,7 @@
     <string name="toast_csv_exported">CSV exported</string>
     <string name="toast_export_failed">Export failed: %1$s</string>
     <string name="toast_imported_txs">Imported %1$d new transaction(s)</string>
-    <string name="toast_invalid_json">Invalid JSON backup file</string>
+    <string name="toast_invalid_json">Unsupported backup or CSV file</string>
     <string name="toast_share_failed">Share failed: %1$s</string>
     <string name="toast_restored_snapshot">Restored %1$d accounts and %2$d transactions</string>
     <string name="toast_restore_failed">Restore failed: %1$s</string>
@@ -726,4 +726,29 @@
     <string name="toast_moved_tx_to_wallet">Moved to %1$s</string>
     <string name="toast_deleted_duplicate_tx">Deleted transaction</string>
     <string name="toast_added_balance_adjustment">Added %1$s Balance adjustment to %2$s</string>
+    <string name="settings_holiday_calendar_label">Holiday calendar</string>
+    <string name="holiday_cal_none">Weekends only</string>
+    <string name="holiday_cal_vn">Vietnam</string>
+    <string name="holiday_cal_us">US</string>
+    <string name="holiday_cal_uk">UK</string>
+    <string name="holiday_cal_sg">Singapore</string>
+    <string name="holiday_cal_jp">Japan</string>
+    <string name="settings_add_any_app">Add any installed app</string>
+    <string name="settings_search_apps_hint">Search bank or wallet apps</string>
+    <string name="settings_custom_apps_section">Custom apps</string>
+    <string name="settings_installed_banks_section">Installed on this phone</string>
+    <string name="settings_other_banks_section">More supported banks</string>
+    <string name="settings_pick_app_title">Pick a bank app to track</string>
+    <string name="settings_pick_app_hint">Velo will read payment notifications from this app on-device.</string>
+    <string name="settings_pick_app_loading">Loading installed apps…</string>
+    <string name="toast_added_custom_app">Now tracking %1$s</string>
+    <string name="toast_removed_custom_app">Stopped tracking %1$s</string>
+    <string name="csv_import_title">Import CSV transactions</string>
+    <string name="csv_import_summary">Found %1$d transactions (%2$s) in %3$s.</string>
+    <string name="csv_import_skipped_note">%1$d empty or unreadable rows will be skipped.</string>
+    <string name="csv_import_wallet_label">Import into account</string>
+    <string name="csv_import_use_csv_wallets">Match or create accounts from CSV</string>
+    <string name="csv_import_action">Import %1$d</string>
+    <string name="toast_csv_imported">Imported %1$d transactions from CSV</string>
+    <string name="toast_csv_empty">No valid transactions found in CSV</string>
 </resources>

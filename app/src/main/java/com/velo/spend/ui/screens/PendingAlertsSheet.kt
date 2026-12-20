@@ -506,11 +506,16 @@ fun PendingAlertReviewCard(
     val planMatch = remember(alert.id, state.debts, state.recurring) {
         AlertPlanMatcher.match(alert, state.debts, state.recurring)
     }
-    val reportedBalance = remember(alert.id, alert.rawText) {
-        BankNotificationParser.extractReportedBalance(alert.rawText)
-    }
     val selectedWalletWithBal = state.wallets.firstOrNull { it.wallet.id == selectedWalletId }
-    val alertCurrency = selectedWalletWithBal?.wallet?.currency ?: state.settings.defaultCurrency
+    val alertCurrency = remember(alert.id, alert.rawText, selectedWalletWithBal, state.settings.defaultCurrency) {
+        BankNotificationParser.detectCurrencyInText(
+            alert.rawText,
+            selectedWalletWithBal?.wallet?.currency ?: state.settings.defaultCurrency
+        )
+    }
+    val reportedBalance = remember(alert.id, alert.rawText, alertCurrency) {
+        BankNotificationParser.extractReportedBalance(alert.rawText, alertCurrency)
+    }
     val timeText = formatAlertTimestamp(
         millis = alert.timestampMillis,
         todayLabel = stringResource(R.string.date_today),

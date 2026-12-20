@@ -89,6 +89,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.velo.spend.R
 import com.velo.spend.data.prefs.AppSettings
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.ui.components.VeloBrandMark
@@ -102,26 +103,6 @@ import java.time.LocalDate
 import java.util.Locale
 
 private const val TOTAL_STEPS = 4
-
-private fun suggestedCurrencyForLocale(locale: Locale): String {
-    val country = locale.country.uppercase(Locale.US)
-    val lang = locale.language.lowercase(Locale.US)
-    return when {
-        country == "VN" || lang == "vi" -> "VND"
-        country == "JP" || lang == "ja" -> "JPY"
-        country == "KR" || lang == "ko" -> "KRW"
-        country == "GB" -> "GBP"
-        country == "SG" -> "SGD"
-        country == "AU" -> "AUD"
-        country == "CA" -> "CAD"
-        country == "TH" || lang == "th" -> "THB"
-        country == "CN" -> "CNY"
-        country == "ID" || lang == "id" -> "IDR"
-        country in setOf("DE", "FR", "IT", "ES", "NL", "BE", "AT", "PT", "IE", "FI", "GR") -> "EUR"
-        country == "US" -> "USD"
-        else -> "USD"
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -152,7 +133,7 @@ fun OnboardingScreen(
     var selectedCurrency by rememberSaveable {
         mutableStateOf(
             if (isRevisit) settings.defaultCurrency
-            else suggestedCurrencyForLocale(Locale.getDefault())
+            else CurrencyRegistry.suggestedCurrencyForLocale(Locale.getDefault())
         )
     }
     var selectedTheme by rememberSaveable { mutableStateOf(settings.themeKey) }
@@ -332,18 +313,24 @@ fun OnboardingScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    VeloSegmentedControl(
-                                        options = listOf(
-                                            "" to stringResource(R.string.settings_language_system),
-                                            "en" to "English",
-                                            "vi" to "Tiếng Việt"
-                                        ),
-                                        selectedKey = selectedLang,
-                                        onSelect = { tag ->
-                                            selectedLang = tag
-                                            onPreviewLanguage(tag)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        LocaleHelper.supportedLanguages.forEach { opt ->
+                                            val label = opt.nativeLabel.ifBlank { stringResource(R.string.settings_language_system) }
+                                            FilterChip(
+                                                selected = selectedLang == opt.tag,
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    selectedLang = opt.tag
+                                                    onPreviewLanguage(opt.tag)
+                                                },
+                                                colors = chipColors,
+                                                label = { Text(label) }
+                                            )
                                         }
-                                    )
+                                    }
                                 }
                             }
                             item(key = "s0_theme") {
@@ -647,14 +634,18 @@ fun OnboardingScreen(
                             }
                             item(key = "s2_preview") {
                                 val today = remember { LocalDate.now() }
-                                val previewKey = remember(today, paydayEnabled, paydayDay) {
-                                    PaydayCycle.cycleKeyForDate(today, paydayEnabled, paydayDay, shiftBusinessDay = true)
+                                val previewCal = remember(selectedCurrency) {
+                                    if (selectedCurrency.equals("VND", ignoreCase = true)) HolidayCalendar.VIETNAM
+                                    else HolidayCalendar.suggestedForLocale(Locale.getDefault())
                                 }
-                                val previewWindow = remember(previewKey, paydayEnabled, paydayDay) {
-                                    PaydayCycle.windowForKey(previewKey, paydayEnabled, paydayDay, shiftBusinessDay = true)
+                                val previewKey = remember(today, paydayEnabled, paydayDay, previewCal) {
+                                    PaydayCycle.cycleKeyForDate(today, paydayEnabled, paydayDay, shiftBusinessDay = true, calendar = previewCal)
                                 }
-                                val previewTitle = remember(previewKey, paydayEnabled, paydayDay, activeLocale) {
-                                    PaydayCycle.formatCycleTitle(previewKey, paydayEnabled, paydayDay, shiftBusinessDay = true, locale = activeLocale)
+                                val previewWindow = remember(previewKey, paydayEnabled, paydayDay, previewCal) {
+                                    PaydayCycle.windowForKey(previewKey, paydayEnabled, paydayDay, shiftBusinessDay = true, calendar = previewCal)
+                                }
+                                val previewTitle = remember(previewKey, paydayEnabled, paydayDay, activeLocale, previewCal) {
+                                    PaydayCycle.formatCycleTitle(previewKey, paydayEnabled, paydayDay, shiftBusinessDay = true, locale = activeLocale, calendar = previewCal)
                                 }
                                 val previewDaysLeft = remember(today, previewWindow) {
                                     PaydayCycle.daysLeftInWindow(today, previewWindow)

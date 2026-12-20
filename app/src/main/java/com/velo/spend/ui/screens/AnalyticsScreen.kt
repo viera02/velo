@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.velo.spend.R
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.InsightEngine
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
@@ -104,26 +105,29 @@ fun AnalyticsScreen(
     val pdEnabled = state.settings.paydayCycleEnabled
     val pdDay = state.settings.paydayDay
     val pdShift = state.settings.paydayShiftBusinessDay
-    val activeWindow = remember(state.selectedMonth, pdEnabled, pdDay, pdShift) {
-        PaydayCycle.windowForKey(state.selectedMonth, pdEnabled, pdDay, pdShift)
+    val holidayCal = remember(state.settings.paydayHolidayRegion) {
+        HolidayCalendar.fromCode(state.settings.paydayHolidayRegion)
+    }
+    val activeWindow = remember(state.selectedMonth, pdEnabled, pdDay, pdShift, holidayCal) {
+        PaydayCycle.windowForKey(state.selectedMonth, pdEnabled, pdDay, pdShift, holidayCal)
     }
 
-    val scopedTxs = remember(state.transactions, state.selectedMonth, range, pdEnabled, pdDay, pdShift) {
+    val scopedTxs = remember(state.transactions, state.selectedMonth, range, pdEnabled, pdDay, pdShift, holidayCal) {
         val base = runCatching { YearMonth.parse(state.selectedMonth) }.getOrDefault(YearMonth.now())
         when (range) {
             "month" -> state.transactions.filter {
-                PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift) == state.selectedMonth
+                PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift, holidayCal) == state.selectedMonth
             }
             "3m" -> {
                 val allowed = (0L..2L).map { base.minusMonths(it).toString() }.toSet()
                 state.transactions.filter {
-                    PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift) in allowed
+                    PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift, holidayCal) in allowed
                 }
             }
             "6m" -> {
                 val allowed = (0L..5L).map { base.minusMonths(it).toString() }.toSet()
                 state.transactions.filter {
-                    PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift) in allowed
+                    PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift, holidayCal) in allowed
                 }
             }
             else -> state.transactions
@@ -131,11 +135,11 @@ fun AnalyticsScreen(
     }
 
     // Previous cycle transactions for Month-over-Month Insights
-    val prevCycleTxs = remember(state.transactions, state.selectedMonth, pdEnabled, pdDay, pdShift) {
+    val prevCycleTxs = remember(state.transactions, state.selectedMonth, pdEnabled, pdDay, pdShift, holidayCal) {
         val base = runCatching { YearMonth.parse(state.selectedMonth) }.getOrDefault(YearMonth.now())
         val prevKey = base.minusMonths(1).toString()
         state.transactions.filter {
-            it.type == "expense" && PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift) == prevKey
+            it.type == "expense" && PaydayCycle.cycleKeyForIso(it.dateIso, pdEnabled, pdDay, pdShift, holidayCal) == prevKey
         }
     }
 
@@ -290,8 +294,8 @@ fun AnalyticsScreen(
                     GuideIconButton(onClick = onOpenGuide)
                 }
                 if (range == "month") {
-                    val localizedCycleTitle = remember(state.selectedMonth, pdEnabled, pdDay, pdShift, locale) {
-                        PaydayCycle.formatCycleTitle(state.selectedMonth, pdEnabled, pdDay, pdShift, locale)
+                    val localizedCycleTitle = remember(state.selectedMonth, pdEnabled, pdDay, pdShift, locale, holidayCal) {
+                        PaydayCycle.formatCycleTitle(state.selectedMonth, pdEnabled, pdDay, pdShift, locale, holidayCal)
                     }
                     VeloCycleArrowBar(
                         title = localizedCycleTitle,
@@ -803,7 +807,7 @@ fun AnalyticsScreen(
                     Column(modifier = Modifier.padding(18.dp)) {
                         if (focusedMonth != null) {
                             val barPeriodLabel = if (pdEnabled && pdDay > 1) {
-                                PaydayCycle.formatCycleTitle(focusedMonth.monthIso, true, pdDay, pdShift, locale)
+                                PaydayCycle.formatCycleTitle(focusedMonth.monthIso, true, pdDay, pdShift, locale, holidayCal)
                             } else {
                                 formatShortMonth(focusedMonth.monthIso, locale)
                             }
@@ -867,8 +871,8 @@ fun AnalyticsScreen(
                 val prevPoint = state.netWorthHistory.getOrNull(activeIdx - 1)
                 val cycleDelta = prevPoint?.let { activePoint.balance - it.balance }
                 val isCurrentCyclePoint = activePoint.monthIso == state.currentMonthIso
-                val baseCycleText = remember(activePoint.monthIso, pdEnabled, pdDay, pdShift, locale) {
-                    PaydayCycle.formatCycleTitle(activePoint.monthIso, pdEnabled, pdDay, pdShift, locale)
+                val baseCycleText = remember(activePoint.monthIso, pdEnabled, pdDay, pdShift, locale, holidayCal) {
+                    PaydayCycle.formatCycleTitle(activePoint.monthIso, pdEnabled, pdDay, pdShift, locale, holidayCal)
                 }
                 val periodTitle = stringResource(
                     if (isCurrentCyclePoint) R.string.reports_now_prefix else R.string.reports_end_of_prefix,

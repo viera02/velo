@@ -90,6 +90,7 @@ import com.velo.spend.data.model.TransactionEntity
 import com.velo.spend.data.model.WalletEntity
 import com.velo.spend.data.util.CategoryLocalization
 import com.velo.spend.data.util.CurrencyRegistry
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.PaydayCycle
 import com.velo.spend.data.util.UpdateState
@@ -265,7 +266,8 @@ fun DashboardScreen(
                     state.settings.paydayCycleEnabled,
                     state.settings.paydayDay,
                     state.settings.paydayShiftBusinessDay,
-                    locale
+                    locale,
+                    HolidayCalendar.fromCode(state.settings.paydayHolidayRegion)
                 ).uppercase(locale)
                 val heroCaption = stringResource(
                     if (showSpendableHero && hasMultiRole) R.string.hero_spendable_now else R.string.hero_total_balance,

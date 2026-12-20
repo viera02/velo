@@ -1,6 +1,7 @@
 package com.velo.spend
 
 import com.velo.spend.data.util.CycleWindow
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.PaydayCycle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 
 class PaydayCycleTest {
 
@@ -202,5 +204,46 @@ class PaydayCycleTest {
         assertEquals(30, PaydayCycle.dayIndexInWindow(LocalDate.of(2026, 4, 25), window))
         assertEquals(1, PaydayCycle.daysLeftInWindow(LocalDate.of(2026, 4, 25), window))
         assertEquals(1.0f, PaydayCycle.cycleElapsedFraction(LocalDate.of(2026, 4, 25), window), 0.0001f)
+    }
+
+    @Test
+    fun regionalHolidayCalendars_shiftPaydaysAccurately() {
+        // Weekends-only does NOT shift Vietnam Tet (2028-01-25 Tuesday)
+        assertEquals(
+            LocalDate.of(2028, 1, 25),
+            PaydayCycle.actualPaydayInMonth(YearMonth.of(2028, 1), 25, true, HolidayCalendar.WEEKENDS_ONLY)
+        )
+        // US: Christmas 2026-12-25 (Fri) shifts to Thu 2026-12-24
+        assertTrue(PaydayCycle.isUsHoliday(LocalDate.of(2026, 12, 25)))
+        assertEquals(
+            LocalDate.of(2026, 12, 24),
+            PaydayCycle.actualPaydayInMonth(YearMonth.of(2026, 12), 25, true, HolidayCalendar.US)
+        )
+        // UK: Boxing Day / Christmas 2026-12-25 (Fri) shifts to Thu 2026-12-24
+        assertTrue(PaydayCycle.isUkHoliday(LocalDate.of(2026, 12, 25)))
+        assertEquals(
+            LocalDate.of(2026, 12, 24),
+            PaydayCycle.actualPaydayInMonth(YearMonth.of(2026, 12), 25, true, HolidayCalendar.UK)
+        )
+        // Singapore: National Day 2026-08-09 (Sun) observed Mon 2026-08-10
+        assertTrue(PaydayCycle.isSingaporeHoliday(LocalDate.of(2026, 8, 10)))
+        assertEquals(
+            LocalDate.of(2026, 8, 7),
+            PaydayCycle.actualPaydayInMonth(YearMonth.of(2026, 8), 10, true, HolidayCalendar.SINGAPORE)
+        )
+        // Japan: Children's Day 2026-05-05 (Tue) & Greenery Day (Mon) & Constitution Day (Sun) -> shifts to Fri May 1
+        assertTrue(PaydayCycle.isJapanHoliday(LocalDate.of(2026, 5, 5)))
+        assertEquals(
+            LocalDate.of(2026, 5, 1),
+            PaydayCycle.actualPaydayInMonth(YearMonth.of(2026, 5), 5, true, HolidayCalendar.JAPAN)
+        )
+
+        // Locale suggestion
+        assertEquals(HolidayCalendar.VIETNAM, HolidayCalendar.suggestedForLocale(Locale("vi", "VN")))
+        assertEquals(HolidayCalendar.US, HolidayCalendar.suggestedForLocale(Locale.US))
+        assertEquals(HolidayCalendar.UK, HolidayCalendar.suggestedForLocale(Locale.UK))
+        assertEquals(HolidayCalendar.SINGAPORE, HolidayCalendar.suggestedForLocale(Locale("en", "SG")))
+        assertEquals(HolidayCalendar.JAPAN, HolidayCalendar.suggestedForLocale(Locale.JAPAN))
+        assertEquals(HolidayCalendar.WEEKENDS_ONLY, HolidayCalendar.suggestedForLocale(Locale.GERMANY))
     }
 }

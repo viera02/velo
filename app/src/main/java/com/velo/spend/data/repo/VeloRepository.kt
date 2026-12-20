@@ -298,7 +298,13 @@ class VeloRepository(
             put("paydayCycleEnabled", settings.paydayCycleEnabled)
             put("paydayDay", settings.paydayDay)
             put("paydayShiftBusinessDay", settings.paydayShiftBusinessDay)
+            put("paydayHolidayRegion", settings.paydayHolidayRegion)
             put("remindersEnabled", settings.remindersEnabled)
+            if (settings.customBankApps.isNotEmpty()) {
+                val customObj = JSONObject()
+                settings.customBankApps.forEach { (pkg, lbl) -> customObj.put(pkg, lbl) }
+                put("customBankApps", customObj)
+            }
         }
 
         prefs.setLastBackupMillis(System.currentTimeMillis())
@@ -522,8 +528,17 @@ class VeloRepository(
                 prefs.setPaydayCycle(
                     enabled = s.optBoolean("paydayCycleEnabled", true),
                     day = s.optInt("paydayDay", 25),
-                    shiftBusinessDay = s.optBoolean("paydayShiftBusinessDay", true)
+                    shiftBusinessDay = s.optBoolean("paydayShiftBusinessDay", true),
+                    holidayRegion = s.optString("paydayHolidayRegion", "").takeIf { it.isNotBlank() }
                 )
+            }
+            s.optJSONObject("customBankApps")?.let { customObj ->
+                val keys = customObj.keys()
+                while (keys.hasNext()) {
+                    val pkg = keys.next()
+                    val lbl = customObj.optString(pkg, "")
+                    if (pkg.isNotBlank()) prefs.addCustomBankApp(pkg, lbl)
+                }
             }
             if (s.has("remindersEnabled")) prefs.setRemindersEnabled(s.optBoolean("remindersEnabled", true))
         }
@@ -539,6 +554,80 @@ class VeloRepository(
             debts = debtsArr.length(),
             goals = goalsArr.length()
         )
+    }
+
+    suspend fun importUniversalCsv(
+        preview: com.velo.spend.data.util.CsvImportPreview,
+        defaultWalletId: Long,
+        useCsvWallets: Boolean
+    ): Int = withContext(Dispatchers.IO) {
+        if (preview.rows.isEmpty()) return@withContext 0
+        val existingWallets = dao.getWalletsOnce()
+        val walletByName = existingWallets.associateBy { it.name.lowercase() }.toMutableMap()
+        val existingCats = dao.getCategoriesOnce().map { it.name.lowercase() }.toMutableSet()
+        val targetDefaultWallet = existingWallets.firstOrNull { it.id == defaultWalletId } ?: existingWallets.firstOrNull()
+
+        val txsToInsert = ArrayList<TransactionEntity>(preview.rows.size)
+        val baseTs = System.currentTimeMillis()
+        for ((idx, row) in preview.rows.withIndex()) {
+            val resolvedWalletId = if (useCsvWallets && row.walletName.isNotBlank()) {
+                val key = row.walletName.lowercase()
+                walletByName[key]?.id ?: run {
+                    val newW = WalletEntity(
+                        name = row.walletName,
+                        type = "Bank",
+                        role = "spending",
+                        currency = row.currency,
+                        exchangeRateToVnd = CurrencyRegistry.defaultRateToVnd(row.currency),
+                        colorHex = 0xFF38BDF8,
+                        iconKey = "bank"
+                    )
+                    val newId = dao.insertWallet(newW)
+                    walletByName[key] = newW.copy(id = newId)
+                    newId
+                }
+            } else {
+                targetDefaultWallet?.id ?: defaultWalletId
+            }
+
+            if (row.categoryName.lowercase() !in existingCats) {
+                dao.insertCategory(
+                    CategoryEntity(
+                        name = row.categoryName,
+                        type = if (row.type == "income") "income" else "expense",
+                        iconKey = if (row.type == "income") "attach_money" else "category",
+                        colorHex = if (row.type == "income") 0xFF34D399 else 0xFF94A3B8,
+                        isDefault = false
+                    )
+                )
+                existingCats.add(row.categoryName.lowercase())
+            }
+
+            val rowTs = runCatching {
+                LocalDate.parse(row.dateIso).toEpochDay() * 86_400_000L + (preview.rows.size - idx)
+            }.getOrDefault(baseTs - idx)
+
+            txsToInsert.add(
+                TransactionEntity(
+                    type = row.type,
+                    amount = row.amountMinor,
+                    currency = row.currency,
+                    categoryName = row.categoryName,
+                    walletId = resolvedWalletId,
+                    dateIso = row.dateIso,
+                    monthIso = row.dateIso.take(7),
+                    timestampMillis = rowTs,
+                    note = row.note,
+                    tags = row.tags,
+                    source = "csv_import"
+                )
+            )
+        }
+        if (txsToInsert.isNotEmpty()) {
+            dao.insertTransactions(txsToInsert)
+            notifyWidgetUpdate()
+        }
+        txsToInsert.size
     }
 
     suspend fun exportToCsv(): String = withContext(Dispatchers.IO) {
@@ -1147,6 +1236,19 @@ class VeloRepository(
             key.contains("bidv") -> listOf("bidv")
             key.contains("acb") -> listOf("acb")
             key.contains("vpbank") || key.contains("vpb") -> listOf("vpbank", "vpb")
+            key.contains("revolut") -> listOf("revolut")
+            key.contains("wise") -> listOf("wise")
+            key.contains("monzo") -> listOf("monzo")
+            key.contains("chase") -> listOf("chase")
+            key.contains("citi") -> listOf("citi")
+            key.contains("amex") || key.contains("american express") -> listOf("amex", "american express")
+            key.contains("paypal") -> listOf("paypal")
+            key.contains("dbs") -> listOf("dbs")
+            key.contains("ocbc") -> listOf("ocbc")
+            key.contains("uob") -> listOf("uob")
+            key.contains("grab") -> listOf("grab")
+            key.contains("paypay") -> listOf("paypay")
+            key.contains("kakao") -> listOf("kakao")
             else -> listOf(key)
         }
         val candidates = wallets.filter { w ->

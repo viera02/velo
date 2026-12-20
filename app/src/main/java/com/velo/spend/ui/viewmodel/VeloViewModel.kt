@@ -23,6 +23,7 @@ import com.velo.spend.data.util.CashflowCycleInput
 import com.velo.spend.data.util.CategoryDeltaInput
 import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.DayExpenseInput
+import com.velo.spend.data.util.HolidayCalendar
 import com.velo.spend.data.util.InsightEngine
 import com.velo.spend.data.util.LocaleHelper
 import com.velo.spend.data.util.MerchantMemoryIndex
@@ -241,18 +242,19 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
         val incByFreq = cats.filter { it.type == "income" }
             .sortedWith(compareByDescending<CategoryEntity> { freqMap[it.name] ?: 0 }.thenBy { it.name })
 
-        // Active cycle calculation (supports standard 1st-of-month OR Payday-to-Payday e.g. 25th adjusted for weekends/VN holidays!)
+        // Active cycle calculation (supports standard 1st-of-month OR Payday-to-Payday adjusted for weekends & regional holidays)
         val today = LocalDate.now()
         val pdEnabled = settings.paydayCycleEnabled
         val pdDay = settings.paydayDay
         val pdShift = settings.paydayShiftBusinessDay
-        val currentMonthStr = PaydayCycle.cycleKeyForDate(today, pdEnabled, pdDay, pdShift)
-        val currentWindow = PaydayCycle.windowForKey(currentMonthStr, pdEnabled, pdDay, pdShift)
+        val holidayCal = HolidayCalendar.fromCode(settings.paydayHolidayRegion)
+        val currentMonthStr = PaydayCycle.cycleKeyForDate(today, pdEnabled, pdDay, pdShift, holidayCal)
+        val currentWindow = PaydayCycle.windowForKey(currentMonthStr, pdEnabled, pdDay, pdShift, holidayCal)
         val activeSelectedMonth = month ?: currentMonthStr
         val currentYm = runCatching { YearMonth.parse(currentMonthStr) }.getOrDefault(YearMonth.from(today))
 
         fun txCycleKey(tx: TransactionEntity): String =
-            PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift)
+            PaydayCycle.cycleKeyForIso(tx.dateIso, pdEnabled, pdDay, pdShift, holidayCal)
 
         val byMonthMap = txs.groupBy { txCycleKey(it) }
         val curMonthTxs = byMonthMap[currentMonthStr].orEmpty()
@@ -404,7 +406,7 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
 
         // Plain-language financial insights (all local, computed off main thread)
         val prevCurrentKey = currentYm.minusMonths(1).toString()
-        val prevCurrentWindow = PaydayCycle.windowForKey(prevCurrentKey, pdEnabled, pdDay, pdShift)
+        val prevCurrentWindow = PaydayCycle.windowForKey(prevCurrentKey, pdEnabled, pdDay, pdShift, holidayCal)
         val prevCutoffDate = prevCurrentWindow.start.plusDays((cycleDayIndex - 1).toLong().coerceAtLeast(0L))
         val prevCurrentTxsToSameDay = byMonthMap[prevCurrentKey].orEmpty().filter { tx ->
             if (tx.type != "expense") return@filter false
@@ -533,8 +535,8 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
             settingsLoaded = true,
             selectedMonth = activeSelectedMonth,
             currentMonthIso = currentMonthStr,
-            currentCycleTitle = PaydayCycle.formatCycleTitle(currentMonthStr, pdEnabled, pdDay, pdShift, appLocale),
-            selectedCycleTitle = PaydayCycle.formatCycleTitle(activeSelectedMonth, pdEnabled, pdDay, pdShift, appLocale),
+            currentCycleTitle = PaydayCycle.formatCycleTitle(currentMonthStr, pdEnabled, pdDay, pdShift, appLocale, holidayCal),
+            selectedCycleTitle = PaydayCycle.formatCycleTitle(activeSelectedMonth, pdEnabled, pdDay, pdShift, appLocale, holidayCal),
             nextPaydayIso = currentWindow.nextPayday.toString(),
             insights = computedInsights,
             merchantMemory = merchantMem,
@@ -566,12 +568,18 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
         initialBankBalance: Long = 0L,
         initialCashBalance: Long = 0L
     ) = viewModelScope.launch {
+        val holidayRegion = if (currency.equals("VND", ignoreCase = true)) {
+            HolidayCalendar.VIETNAM.code
+        } else {
+            HolidayCalendar.suggestedForLocale(Locale.getDefault()).code
+        }
         repo.prefs.completeOnboarding(
             currency = currency,
             languageTag = languageTag,
             themeKey = themeKey,
             paydayEnabled = paydayEnabled,
-            paydayDay = paydayDay
+            paydayDay = paydayDay,
+            holidayRegion = holidayRegion
         )
         LocaleHelper.persistTagSync(getApplication(), languageTag)
         repo.ensureSeeded(
@@ -701,8 +709,19 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
     fun setBankPackageEnabled(pkg: String, enabled: Boolean) =
         viewModelScope.launch { repo.prefs.setBankPackageEnabled(pkg, enabled) }
 
+    fun addCustomBankApp(pkg: String, label: String) =
+        viewModelScope.launch { repo.prefs.addCustomBankApp(pkg, label) }
+
+    fun removeCustomBankApp(pkg: String) =
+        viewModelScope.launch { repo.prefs.removeCustomBankApp(pkg) }
+
     fun addCaptureLogEntryAsDraft(entry: BankCaptureLogEntry) = viewModelScope.launch {
-        val forced = BankNotificationParser.parse(entry.appPackage, entry.rawTitle, entry.rawText)
+        val forced = BankNotificationParser.parse(
+            pkg = entry.appPackage,
+            rawTitle = entry.rawTitle,
+            rawText = entry.rawText,
+            customFinancePackages = uiState.value.settings.customBankApps
+        )
         val draft = if (forced != null) {
             PendingNotificationEntity(
                 appPackage = forced.appPackage,
@@ -739,8 +758,9 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
 
     fun simulateBankNotification() = viewModelScope.launch {
         val now = System.currentTimeMillis()
-        repo.addOrMergePendingNotification(
-            PendingNotificationEntity(
+        val cur = uiState.value.settings.defaultCurrency.uppercase(Locale.US)
+        val draft = when (cur) {
+            "VND" -> PendingNotificationEntity(
                 appPackage = "com.VCB",
                 appLabel = "Vietcombank (Test)",
                 rawTitle = "Highlands Coffee",
@@ -750,7 +770,85 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
                 suggestedCategory = "Food & Beverage",
                 timestampMillis = now
             )
-        )
+            "USD" -> PendingNotificationEntity(
+                appPackage = "com.chase.sig.android",
+                appLabel = "Chase (Test)",
+                rawTitle = "Starbucks",
+                rawText = "You spent \$6.50 at Starbucks. Available balance: \$1,240.50",
+                detectedType = "expense",
+                detectedAmount = 650L,
+                suggestedCategory = "Food & Beverage",
+                timestampMillis = now
+            )
+            "EUR" -> PendingNotificationEntity(
+                appPackage = "com.revolut.revolut",
+                appLabel = "Revolut (Test)",
+                rawTitle = "Blue Bottle Coffee",
+                rawText = "You spent €5.40 at Blue Bottle Coffee. Available balance: €820.15",
+                detectedType = "expense",
+                detectedAmount = 540L,
+                suggestedCategory = "Food & Beverage",
+                timestampMillis = now
+            )
+            "GBP" -> PendingNotificationEntity(
+                appPackage = "co.uk.getmondo",
+                appLabel = "Monzo (Test)",
+                rawTitle = "Pret A Manger",
+                rawText = "You spent £4.80 at Pret A Manger. Balance: £640.20",
+                detectedType = "expense",
+                detectedAmount = 480L,
+                suggestedCategory = "Food & Beverage",
+                timestampMillis = now
+            )
+            "SGD" -> PendingNotificationEntity(
+                appPackage = "com.dbs.sg.dbsmbanking",
+                appLabel = "DBS (Test)",
+                rawTitle = "Ya Kun Kaya Toast",
+                rawText = "You paid S\$5.60 at Ya Kun Kaya Toast. Available balance: S\$1,420.00",
+                detectedType = "expense",
+                detectedAmount = 560L,
+                suggestedCategory = "Food & Beverage",
+                timestampMillis = now
+            )
+            "JPY" -> PendingNotificationEntity(
+                appPackage = "jp.ne.paypay.android.app",
+                appLabel = "PayPay (Test)",
+                rawTitle = "7-Eleven",
+                rawText = "You paid ¥680 at 7-Eleven. Balance: ¥42,500",
+                detectedType = "expense",
+                detectedAmount = 680L,
+                suggestedCategory = "Food & Beverage",
+                timestampMillis = now
+            )
+            "KRW" -> PendingNotificationEntity(
+                appPackage = "com.kakaopay.app",
+                appLabel = "KakaoPay (Test)",
+                rawTitle = "Starbucks",
+                rawText = "You paid ₩6,500 at Starbucks. Balance: ₩380,000",
+                detectedType = "expense",
+                detectedAmount = 6_500L,
+                suggestedCategory = "Food & Beverage",
+                timestampMillis = now
+            )
+            else -> {
+                val spec = CurrencyRegistry.get(cur)
+                val amtMinor = if (spec.decimals == 2) 1_250L else 500L
+                val balMinor = if (spec.decimals == 2) 125_000L else 50_000L
+                val amtStr = CurrencyRegistry.formatMinorForInput(amtMinor, cur)
+                val balStr = CurrencyRegistry.formatMinorForInput(balMinor, cur)
+                PendingNotificationEntity(
+                    appPackage = "com.revolut.revolut",
+                    appLabel = "Bank (Test)",
+                    rawTitle = "Starbucks",
+                    rawText = "You spent $amtStr $cur at Starbucks. Available balance: $balStr $cur",
+                    detectedType = "expense",
+                    detectedAmount = amtMinor,
+                    suggestedCategory = "Food & Beverage",
+                    timestampMillis = now
+                )
+            }
+        }
+        repo.addOrMergePendingNotification(draft)
     }
 
     fun setTheme(key: String) = viewModelScope.launch { repo.prefs.setTheme(key) }
@@ -777,6 +875,10 @@ class VeloViewModel(app: Application) : AndroidViewModel(app) {
     fun setPaydayCycle(enabled: Boolean, day: Int, shiftBusinessDay: Boolean) = viewModelScope.launch {
         repo.prefs.setPaydayCycle(enabled, day, shiftBusinessDay)
         selectedMonthFlow.value = null // snap smoothly to current cycle under new setting
+    }
+    fun setPaydayHolidayRegion(regionCode: String) = viewModelScope.launch {
+        repo.prefs.setPaydayHolidayRegion(regionCode)
+        selectedMonthFlow.value = null
     }
     fun setRemindersEnabled(enabled: Boolean) = viewModelScope.launch {
         repo.prefs.setRemindersEnabled(enabled)

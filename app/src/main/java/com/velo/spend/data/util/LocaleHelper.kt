@@ -10,7 +10,7 @@ import android.os.LocaleList
 import java.util.Locale
 
 data class AppLanguageOption(
-    val tag: String, // "" = system default, "en" = English, "vi" = Vietnamese
+    val tag: String, // "" = system default, "en", "vi", "es", "ja", "ko", "zh-CN"
     val nativeLabel: String
 )
 
@@ -27,7 +27,11 @@ object LocaleHelper {
     val supportedLanguages: List<AppLanguageOption> = listOf(
         AppLanguageOption(tag = "", nativeLabel = ""), // resolved via string resource "System Default"
         AppLanguageOption(tag = "en", nativeLabel = "English"),
-        AppLanguageOption(tag = "vi", nativeLabel = "Tiếng Việt")
+        AppLanguageOption(tag = "vi", nativeLabel = "Tiếng Việt"),
+        AppLanguageOption(tag = "es", nativeLabel = "Español"),
+        AppLanguageOption(tag = "ja", nativeLabel = "日本語"),
+        AppLanguageOption(tag = "ko", nativeLabel = "한국어"),
+        AppLanguageOption(tag = "zh-CN", nativeLabel = "简体中文")
     )
 
     fun getSavedTagSync(context: Context): String {
@@ -35,13 +39,18 @@ object LocaleHelper {
             val mgr = context.getSystemService(LocaleManager::class.java)
             val appLocales = mgr?.applicationLocales
             if (appLocales != null && !appLocales.isEmpty) {
-                val lang = appLocales[0]?.language.orEmpty()
-                if (lang == "en" || lang == "vi") return lang
+                val loc = appLocales[0]
+                if (loc != null) {
+                    val normalized = normalizeTag(loc.toLanguageTag())
+                    if (normalized.isNotEmpty()) return normalized
+                }
             }
         }
-        return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_LANG, "")
-            .orEmpty()
+        return normalizeTag(
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_LANG, "")
+                .orEmpty()
+        )
     }
 
     fun persistTagSync(context: Context, tag: String) {
@@ -100,9 +109,16 @@ object LocaleHelper {
         return if (sysLocales != null && !sysLocales.isEmpty) sysLocales[0] else Locale.getDefault()
     }
 
-    private fun normalizeTag(tag: String): String = when (tag.trim().lowercase(Locale.US)) {
-        "en", "en-us", "en-gb" -> "en"
-        "vi", "vi-vn" -> "vi"
-        else -> ""
+    fun normalizeTag(tag: String): String {
+        val low = tag.trim().lowercase(Locale.US).replace('_', '-')
+        return when {
+            low == "en" || low.startsWith("en-") -> "en"
+            low == "vi" || low.startsWith("vi-") -> "vi"
+            low == "es" || low.startsWith("es-") -> "es"
+            low == "ja" || low.startsWith("ja-") -> "ja"
+            low == "ko" || low.startsWith("ko-") -> "ko"
+            low == "zh" || low.startsWith("zh-") -> "zh-CN"
+            else -> ""
+        }
     }
 }
