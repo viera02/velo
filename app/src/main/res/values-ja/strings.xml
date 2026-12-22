@@ -480,8 +480,8 @@
     <string name="onboarding_s4_quick_body">どのタブからでも「+」をタップするだけで、電卓入力やよく使う候補からすぐに支出を記録できます。</string>
     <string name="onboarding_s4_bank_title">銀行通知の自動取得</string>
     <string name="onboarding_s4_bank_enabled">接続済み</string>
-    <string name="onboarding_s4_bank_body_vnd">ベトナムの15の銀行・電子マネーの通知を端末内で読み取り、承認待ちとして整理します。</string>
-    <string name="onboarding_s4_bank_body_other">端末内での銀行通知の自動取得は「設定」から有効にできます（現在ベトナムの15の銀行・電子マネーに対応）。</string>
+    <string name="onboarding_s4_bank_body_vnd">標準対応の39の銀行・電子マネー（または追加した任意の銀行アプリ）の通知を端末内で読み取り、承認待ちとして整理します。</string>
+    <string name="onboarding_s4_bank_body_other">国内外39の銀行・電子マネー（または追加した任意の銀行アプリ）の通知を端末内で読み取り、承認待ちとして整理します。</string>
     <string name="onboarding_s4_bank_cta">銀行通知をオンにする</string>
     <string name="onboarding_cycle_calendar">毎月1日始まり</string>
     <string name="onboarding_cycle_payday">給料日サイクル</string>
@@ -621,13 +621,13 @@
     <string name="guide_plan_goals_title">貯蓄目標</string>
     <string name="guide_plan_goals_body">緊急資金や旅行などの目標を設定し、積み立てるたびに「+ 積立」をタップすると、生活費とは別に達成状況を確認できます。</string>
     <string name="guide_more_bank_title">端末内での銀行通知自動取得</string>
-    <string name="guide_more_bank_body">「設定」で通知アクセスを有効にすると、ベトナムの15の銀行・電子マネーの通知を端末内で解析し、ホームのベルから承認できます。</string>
-    <string name="guide_more_fx_title">12通貨とカスタムFXレート</string>
+    <string name="guide_more_bank_body">「設定」で通知アクセスを有効にすると、対応する39の銀行・電子マネー（または端末内の任意の銀行アプリ）の通知をローカルで解析し、ホームのベルから承認できます。</string>
+    <string name="guide_more_fx_title">19通貨とカスタムFXレート</string>
     <string name="guide_more_fx_body">複数通貨の口座を管理でき、「設定」で基準通貨を選んだり、口座ごとにオフラインの為替レートを編集できます。</string>
     <string name="guide_more_widget_title">ウィジェット・テーマ・アプリアイコン</string>
     <string name="guide_more_widget_body">ホーム画面に Velo ウィジェットを追加してワンタップ記録ができ、「設定」から6種類のテーマや5種類のアプリアイコンを切り替えられます。</string>
     <string name="guide_more_backup_title">アプリロックとローカルバックアップ</string>
-    <string name="guide_more_backup_body">生体認証や4桁PINで Velo を保護し、「設定」からいつでも完全な JSON バックアップや CSV ファイルを出力できます。</string>
+    <string name="guide_more_backup_body">生体認証や4桁PINで Velo を保護し、「設定」からいつでも JSON バックアップの保存や CSV 明細の出力・取り込みができます。</string>
 
     <!-- Bank Listener Reliability & In-App Updates -->
     <string name="settings_listener_paused">システムにより一時停止中</string>

@@ -937,18 +937,21 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    val isVi = locale.language.equals("vi", ignoreCase = true)
+                                    val lang = locale.language.lowercase(Locale.US)
                                     listOf(5, 10, 15, 20, 25, 28).forEach { d ->
-                                        val lbl = if (isVi) {
-                                            "$d"
-                                        } else {
-                                            val suffix = when (d) {
-                                                1, 21 -> "st"
-                                                2, 22 -> "nd"
-                                                3, 23 -> "rd"
-                                                else -> "th"
+                                        val lbl = when (lang) {
+                                            "en" -> {
+                                                val suffix = when (d) {
+                                                    1, 21 -> "st"
+                                                    2, 22 -> "nd"
+                                                    3, 23 -> "rd"
+                                                    else -> "th"
+                                                }
+                                                "$d$suffix"
                                             }
-                                            "$d$suffix"
+                                            "ja", "zh" -> "${d}日"
+                                            "ko" -> "${d}일"
+                                            else -> "$d"
                                         }
                                         FilterChip(
                                             selected = pdDay == d,
@@ -1485,6 +1488,8 @@ fun SettingsScreen(
         var installedPkgSet by remember { mutableStateOf<Set<String>?>(null) }
         LaunchedEffect(Unit) {
             installedPkgSet = InstalledAppsHelper.loadLaunchablePackageSet(ctx)
+            // Warm the full label cache in the background so "+ Add any app" opens instantly
+            InstalledAppsHelper.loadLaunchableApps(ctx)
         }
         val q = searchQuery.trim().lowercase()
         val resolvedInstalled = installedPkgSet.orEmpty()
@@ -1744,12 +1749,18 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 if (installedApps == null) {
-                    Text(
-                        stringResource(R.string.settings_pick_app_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 24.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(420.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            stringResource(R.string.settings_pick_app_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier.height(420.dp),

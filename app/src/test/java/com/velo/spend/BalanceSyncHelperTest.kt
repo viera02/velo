@@ -220,4 +220,20 @@ class BalanceSyncHelperTest {
         // If user manually switches to VCB Main even when initial match was MB, VCB Main still matches Vietcombank
         assertTrue(BalanceSyncHelper.isWalletEligibleForBankBalanceSync(vcb, mb.id, "Vietcombank"))
     }
+
+    @Test
+    fun walletEligibilitySupportsInternationalCurrenciesAndBanks() {
+        val chaseUsd = WalletEntity(id = 10L, name = "Chase Checking", type = "Bank", currency = "USD")
+        val revolutEur = WalletEntity(id = 11L, name = "Revolut EUR", type = "Bank", currency = "EUR")
+        val cashUsd = WalletEntity(id = 12L, name = "USD Cash", type = "Cash", currency = "USD")
+
+        // Same-currency matched bank wallet is eligible
+        assertTrue(BalanceSyncHelper.isWalletEligibleForBankBalanceSync(chaseUsd, chaseUsd.id, "Chase", "USD"))
+        assertTrue(BalanceSyncHelper.isWalletEligibleForBankBalanceSync(revolutEur, revolutEur.id, "Revolut", "EUR"))
+        // Manual switch to matching international bank wallet works when currency matches
+        assertTrue(BalanceSyncHelper.isWalletEligibleForBankBalanceSync(chaseUsd, revolutEur.id, "Chase", "USD"))
+        // Currency mismatch or Cash wallet is blocked
+        assertFalse(BalanceSyncHelper.isWalletEligibleForBankBalanceSync(chaseUsd, chaseUsd.id, "Chase", "EUR"))
+        assertFalse(BalanceSyncHelper.isWalletEligibleForBankBalanceSync(cashUsd, cashUsd.id, "Chase", "USD"))
+    }
 }

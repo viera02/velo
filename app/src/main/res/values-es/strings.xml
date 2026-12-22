@@ -480,8 +480,8 @@
     <string name="onboarding_s4_quick_body">Toca + desde cualquier pestaña para anotar un gasto con calculadora integrada y atajos según tus hábitos.</string>
     <string name="onboarding_s4_bank_title">Captura de alertas bancarias</string>
     <string name="onboarding_s4_bank_enabled">Conectado</string>
-    <string name="onboarding_s4_bank_body_vnd">Lee en este teléfono las alertas de 15 bancos y billeteras de Vietnam y las deja listas para tu revisión.</string>
-    <string name="onboarding_s4_bank_body_other">La captura local de alertas está disponible en Preferencias (actualmente compatible con 15 bancos y billeteras de Vietnam).</string>
+    <string name="onboarding_s4_bank_body_vnd">Lee en este teléfono las alertas de 39 bancos y billeteras integrados (o cualquier app bancaria que agregues) y las deja listas para tu revisión.</string>
+    <string name="onboarding_s4_bank_body_other">Lee en este teléfono las alertas de 39 bancos y billeteras locales e internacionales (o cualquier app bancaria que agregues) y las deja listas para tu revisión.</string>
     <string name="onboarding_s4_bank_cta">Activar alertas bancarias</string>
     <string name="onboarding_cycle_calendar">Día 1 del mes</string>
     <string name="onboarding_cycle_payday">Ciclo de pago</string>
@@ -621,13 +621,13 @@
     <string name="guide_plan_goals_title">Metas de ahorro</string>
     <string name="guide_plan_goals_body">Fija un objetivo para un fondo de emergencia o un viaje y toca + Aportar cada vez que apartes dinero, manteniendo el progreso separado del efectivo diario.</string>
     <string name="guide_more_bank_title">Captura local de alertas bancarias</string>
-    <string name="guide_more_bank_body">Activa el acceso a notificaciones en Preferencias para analizar localmente alertas de 15 bancos y billeteras de Vietnam y aprobar borradores desde la campana de Inicio.</string>
-    <string name="guide_more_fx_title">12 monedas y tipos de cambio FX</string>
+    <string name="guide_more_bank_body">Activa el acceso a notificaciones en Preferencias para analizar localmente alertas de 39 bancos y billeteras integrados (o cualquier app bancaria en tu teléfono) y aprobar borradores desde la campana de Inicio.</string>
+    <string name="guide_more_fx_title">19 monedas y tipos de cambio FX</string>
     <string name="guide_more_fx_body">Lleva cuentas en distintas monedas, elige tu moneda base en Preferencias y edita tipos de cambio sin conexión por cuenta.</string>
     <string name="guide_more_widget_title">Widget, temas e íconos de app</string>
     <string name="guide_more_widget_body">Añade el widget de Velo a tu pantalla de inicio para registrar en un toque y elige entre 6 temas o 5 íconos en Preferencias.</string>
     <string name="guide_more_backup_title">Bloqueo de app y copias locales</string>
-    <string name="guide_more_backup_body">Protege Velo con biometría o un PIN de 4 dígitos y exporta copias completas en JSON o tablas CSV en cualquier momento desde Preferencias.</string>
+    <string name="guide_more_backup_body">Protege Velo con biometría o un PIN de 4 dígitos, exporta copias completas en JSON o archivos CSV e importa extractos CSV en cualquier momento desde Preferencias.</string>
 
     <!-- Bank Listener Reliability & In-App Updates -->
     <string name="settings_listener_paused">Pausado por el sistema</string>

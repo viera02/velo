@@ -480,8 +480,8 @@
     <string name="onboarding_s4_quick_body">Tap + from any tab to log an expense with inline math and shortcuts based on your habits.</string>
     <string name="onboarding_s4_bank_title">Bank alert capture</string>
     <string name="onboarding_s4_bank_enabled">Connected</string>
-    <string name="onboarding_s4_bank_body_vnd">Reads incoming alerts from 15 Vietnamese banks and e-wallets on this phone and queues them for your review.</string>
-    <string name="onboarding_s4_bank_body_other">Optional on-device alert capture is available in Preferences (currently supports 15 Vietnamese banks and e-wallets).</string>
+    <string name="onboarding_s4_bank_body_vnd">Reads incoming alerts from 39 built-in banks and e-wallets (or any bank app you add) on this phone and queues them for your review.</string>
+    <string name="onboarding_s4_bank_body_other">Reads incoming alerts from 39 built-in local and global banks (or any bank app you add) on this phone and queues them for your review.</string>
     <string name="onboarding_s4_bank_cta">Turn on bank alerts</string>
     <string name="onboarding_cycle_calendar">1st of month</string>
     <string name="onboarding_cycle_payday">Payday cycle</string>
@@ -621,13 +621,13 @@
     <string name="guide_plan_goals_title">Savings goals</string>
     <string name="guide_plan_goals_body">Set a target for an emergency fund or trip and tap + Contribute as you set money aside, keeping progress visible separate from daily cash.</string>
     <string name="guide_more_bank_title">On-device bank alert capture</string>
-    <string name="guide_more_bank_body">Enable Notification Access in Preferences to parse alerts from 15 Vietnamese banks and e-wallets locally, then approve drafts from the Home bell.</string>
-    <string name="guide_more_fx_title">12 currencies and custom FX</string>
+    <string name="guide_more_bank_body">Enable Notification Access in Preferences to parse alerts from 39 built-in banks and e-wallets (or any bank app on your phone) locally, then approve drafts from the Home bell.</string>
+    <string name="guide_more_fx_title">19 currencies and custom FX</string>
     <string name="guide_more_fx_body">Hold accounts in different currencies, choose your base display currency in Preferences, and edit offline exchange rates per account.</string>
     <string name="guide_more_widget_title">Widget, themes, and app icons</string>
     <string name="guide_more_widget_body">Add the Velo home-screen widget for one-tap logging, and switch between 6 themes or 5 launcher icons in Preferences.</string>
     <string name="guide_more_backup_title">App lock and local backups</string>
-    <string name="guide_more_backup_body">Protect Velo with Biometrics or a 4-digit PIN, and export full JSON backups or CSV spreadsheets anytime from Preferences.</string>
+    <string name="guide_more_backup_body">Protect Velo with Biometrics or a 4-digit PIN, export full JSON backups or CSV spreadsheets, and import CSV statements anytime from Preferences.</string>
 
     <!-- Bank Listener Reliability & In-App Updates -->
     <string name="settings_listener_paused">Paused by system</string>

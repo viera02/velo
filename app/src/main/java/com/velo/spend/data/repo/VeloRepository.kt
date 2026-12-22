@@ -570,9 +570,9 @@ class VeloRepository(
         val txsToInsert = ArrayList<TransactionEntity>(preview.rows.size)
         val baseTs = System.currentTimeMillis()
         for ((idx, row) in preview.rows.withIndex()) {
-            val resolvedWalletId = if (useCsvWallets && row.walletName.isNotBlank()) {
+            val resolvedWallet = if (useCsvWallets && row.walletName.isNotBlank()) {
                 val key = row.walletName.lowercase()
-                walletByName[key]?.id ?: run {
+                walletByName[key] ?: run {
                     val newW = WalletEntity(
                         name = row.walletName,
                         type = "Bank",
@@ -583,12 +583,22 @@ class VeloRepository(
                         iconKey = "bank"
                     )
                     val newId = dao.insertWallet(newW)
-                    walletByName[key] = newW.copy(id = newId)
-                    newId
+                    val created = newW.copy(id = newId)
+                    walletByName[key] = created
+                    created
                 }
             } else {
-                targetDefaultWallet?.id ?: defaultWalletId
+                targetDefaultWallet
             }
+            val resolvedWalletId = resolvedWallet?.id ?: defaultWalletId
+            val targetCurrency = resolvedWallet?.currency ?: row.currency
+            val txAmount = CurrencyRegistry.convertMinor(
+                amountMinor = row.amountMinor,
+                fromCurrency = row.currency,
+                fromRateToVnd = CurrencyRegistry.defaultRateToVnd(row.currency),
+                toCurrency = targetCurrency,
+                toRateToVnd = resolvedWallet?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(targetCurrency)
+            )
 
             if (row.categoryName.lowercase() !in existingCats) {
                 dao.insertCategory(
@@ -610,8 +620,8 @@ class VeloRepository(
             txsToInsert.add(
                 TransactionEntity(
                     type = row.type,
-                    amount = row.amountMinor,
-                    currency = row.currency,
+                    amount = txAmount,
+                    currency = targetCurrency,
                     categoryName = row.categoryName,
                     walletId = resolvedWalletId,
                     dateIso = row.dateIso,
@@ -978,14 +988,15 @@ class VeloRepository(
                 overrides = settings.bankWalletOverrides
             )
             val matchedWallet = wallets.firstOrNull { it.id == matchedWalletId }
+            val (txAmount, txCurrency) = resolveAlertAmountForWallet(item, matchedWallet, settings.defaultCurrency)
             val alertDate = Instant.ofEpochMilli(item.timestampMillis)
                 .atZone(ZoneId.systemDefault()).toLocalDate()
             val cleanNote = item.rawTitle.ifBlank { "${item.appLabel}: ${item.rawText.take(50)}" }
             dao.insertTransaction(
                 TransactionEntity(
                     type = item.detectedType,
-                    amount = item.detectedAmount,
-                    currency = matchedWallet?.currency ?: "VND",
+                    amount = txAmount,
+                    currency = txCurrency,
                     categoryName = item.suggestedCategory,
                     walletId = matchedWalletId,
                     dateIso = alertDate.toString(),
@@ -1056,6 +1067,23 @@ class VeloRepository(
         )
     }
 
+    private fun resolveAlertAmountForWallet(
+        item: PendingNotificationEntity,
+        wallet: WalletEntity?,
+        fallbackCurrency: String
+    ): Pair<Long, String> {
+        val targetCurrency = wallet?.currency ?: fallbackCurrency
+        val alertCurrency = BankNotificationParser.detectCurrencyInText(item.rawText, targetCurrency)
+        val converted = CurrencyRegistry.convertMinor(
+            amountMinor = item.detectedAmount,
+            fromCurrency = alertCurrency,
+            fromRateToVnd = CurrencyRegistry.defaultRateToVnd(alertCurrency),
+            toCurrency = targetCurrency,
+            toRateToVnd = wallet?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(targetCurrency)
+        )
+        return converted to targetCurrency
+    }
+
     suspend fun approvePendingNotification(
         item: PendingNotificationEntity,
         categoryName: String,
@@ -1065,11 +1093,13 @@ class VeloRepository(
         val alertDate = Instant.ofEpochMilli(item.timestampMillis)
             .atZone(ZoneId.systemDefault()).toLocalDate()
         val wallet = dao.getWalletsOnce().firstOrNull { it.id == walletId }
+        val settings = prefs.getSettingsOnce()
+        val (txAmount, txCurrency) = resolveAlertAmountForWallet(item, wallet, settings.defaultCurrency)
         dao.insertTransaction(
             TransactionEntity(
                 type = item.detectedType,
-                amount = item.detectedAmount,
-                currency = wallet?.currency ?: "VND",
+                amount = txAmount,
+                currency = txCurrency,
                 categoryName = categoryName,
                 walletId = walletId,
                 dateIso = alertDate.toString(),
@@ -1097,11 +1127,13 @@ class VeloRepository(
         val alertDate = Instant.ofEpochMilli(item.timestampMillis)
             .atZone(ZoneId.systemDefault()).toLocalDate()
         val fromWallet = dao.getWalletsOnce().firstOrNull { it.id == fromWalletId }
+        val settings = prefs.getSettingsOnce()
+        val (txAmount, txCurrency) = resolveAlertAmountForWallet(item, fromWallet, settings.defaultCurrency)
         dao.insertTransaction(
             TransactionEntity(
                 type = "transfer",
-                amount = item.detectedAmount,
-                currency = fromWallet?.currency ?: "VND",
+                amount = txAmount,
+                currency = txCurrency,
                 categoryName = "Transfer",
                 walletId = fromWalletId,
                 toWalletId = toWalletId,
@@ -1127,11 +1159,13 @@ class VeloRepository(
         val alertDate = Instant.ofEpochMilli(outgoing.timestampMillis)
             .atZone(ZoneId.systemDefault()).toLocalDate()
         val fromWallet = dao.getWalletsOnce().firstOrNull { it.id == fromWalletId }
+        val settings = prefs.getSettingsOnce()
+        val (txAmount, txCurrency) = resolveAlertAmountForWallet(outgoing, fromWallet, settings.defaultCurrency)
         dao.insertTransaction(
             TransactionEntity(
                 type = "transfer",
-                amount = outgoing.detectedAmount,
-                currency = fromWallet?.currency ?: "VND",
+                amount = txAmount,
+                currency = txCurrency,
                 categoryName = "Transfer",
                 walletId = fromWalletId,
                 toWalletId = toWalletId,
@@ -1173,11 +1207,13 @@ class VeloRepository(
         val alertDate = Instant.ofEpochMilli(item.timestampMillis)
             .atZone(ZoneId.systemDefault()).toLocalDate()
         val targetWallet = dao.getWalletsOnce().firstOrNull { it.id == walletId }
+        val settings = prefs.getSettingsOnce()
+        val (txAmount, txCurrency) = resolveAlertAmountForWallet(item, targetWallet, settings.defaultCurrency)
         dao.insertTransaction(
             TransactionEntity(
                 type = bill.type,
-                amount = item.detectedAmount,
-                currency = targetWallet?.currency ?: "VND",
+                amount = txAmount,
+                currency = txCurrency,
                 categoryName = bill.categoryName,
                 walletId = walletId,
                 dateIso = alertDate.toString(),

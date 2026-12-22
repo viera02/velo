@@ -58,13 +58,13 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 - Assign each wallet a role (`Spending`, `Reserve`, or `Savings`) so day-to-day cash stays separate from emergency funds and long-term savings.
 - Switch the home summary between immediately spendable cash and total net worth across all wallets.
 - Track term deposits with maturity dates, countdown badges, and annual percentage yield (APY).
-- Hold balances across 12 supported currencies (`VND`, `USD`, `EUR`, `GBP`, `JPY`, `KRW`, `SGD`, `AUD`, `CAD`, `THB`, `CNY`, and `IDR`), choose any base display currency, and customize per-account exchange rates offline.
-- Use integer minor-unit storage so zero-decimal currencies (`VND`, `JPY`, `KRW`, `IDR`) get a `+000` shortcut while decimal currencies (`USD`, `EUR`, `GBP`, etc.) support exact cents.
+- Hold balances across 19 supported currencies (`VND`, `USD`, `EUR`, `GBP`, `JPY`, `KRW`, `SGD`, `AUD`, `CAD`, `THB`, `CNY`, `IDR`, `MYR`, `PHP`, `INR`, `CHF`, `NZD`, `HKD`, and `TWD`), choose any base display currency, and customize per-account exchange rates offline.
+- Use integer minor-unit storage so zero-decimal currencies (`VND`, `JPY`, `KRW`, `IDR`, `TWD`) get a `+000` shortcut while decimal currencies (`USD`, `EUR`, `GBP`, and others) support exact cents.
 
 ### Payday-to-payday cycle
 
 - Set your cycle start date to your actual salary day instead of the 1st of the month.
-- Shift payday backward automatically when it lands on a weekend or a Vietnam public holiday.
+- Shift payday backward automatically when it lands on a weekend or public holiday, with selectable calendars for Vietnam, US, UK, Singapore, Japan, or weekends only.
 
 ### Fast one-thumb logging
 
@@ -76,9 +76,9 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 
 ### Bank notification capture
 
-- An on-device `NotificationListenerService` parses transaction alerts from 15 Vietnamese banks and e-wallets: Vietcombank, Techcombank, MB Bank, BIDV, ACB, TPBank, VPBank, VietinBank, MoMo, ZaloPay, ShopeePay, Timo, Cake, Sacombank, and Google Wallet. You can pause individual apps in Preferences and inspect the last 25 captured or skipped notifications in an on-device activity log.
-- Tiered keyword and settled-transaction checks drop marketing pushes, voucher promos, and other non-transaction alerts.
-- Duplicate alerts for the same transaction (including Google Wallet taps paired with bank alerts) merge within a 90-second to 2-minute window, and opposite-direction bank alerts for the same amount can be linked as a single transfer.
+- An on-device `NotificationListenerService` parses transaction alerts across 19 currencies (supporting both period-decimal and comma-decimal formats) from 39 built-in banks and e-wallets, including 14 Vietnamese apps (Vietcombank, Techcombank, MB Bank, BIDV, ACB, TPBank, VPBank, VietinBank, MoMo, ZaloPay, ShopeePay, Timo, Cake, Sacombank) and 25 global banks and wallets (Google Wallet, Samsung Wallet, Revolut, Wise, Monzo, Starling Bank, N26, Chase, Bank of America, Wells Fargo, Citi, Capital One, Amex, PayPal, Venmo, Cash App, DBS, OCBC, UOB, GrabPay, Touch 'n Go, GCash, PayPay, KakaoPay, GoPay). You can also add any installed bank app from Preferences, pause individual apps, and inspect the last 25 captured or skipped notifications in an on-device activity log.
+- Tiered keyword and settled-transaction checks drop marketing pushes, voucher promos, and pending holds.
+- Duplicate alerts for the same transaction (including Google Wallet and Samsung Wallet taps paired with bank alerts) merge within a 90-second to 2-minute window, and opposite-direction bank alerts for the same amount can be linked as a single transfer.
 - Merchant memory learns categories from your past transactions for both Bank Inbox and Quick Entry, and manual bank-to-wallet choices stick for future alerts.
 - Bank Inbox cards let you edit notes inline, switch between Expense and Transfer, approve matching alerts directly as debt or bill payments, undo accidental dismissals, and reconcile reported bank balances with culprit detection for misplaced entries.
 
@@ -98,9 +98,9 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 
 ### Languages and first-run setup
 
-- Full English and Vietnamese localization (`values/strings.xml` and `values-vi/strings.xml`) with an in-app language picker (`System Default`, `English`, `Tiếng Việt`) synced with Android per-app language settings.
+- Full localization in six languages: English (`values`), Vietnamese (`values-vi`), Spanish (`values-es`), Japanese (`values-ja`), Korean (`values-ko`), and Simplified Chinese (`values-zh-rCN`), with an in-app language picker synced with Android per-app language settings.
 - Built-in categories localize automatically in the UI while keeping stable canonical keys in SQLite so switching languages never breaks existing transactions or budgets.
-- Fresh installs walk through a 4-step setup: language and theme, base currency and starting balances, budget cycle with a live preview of the current window, and optional bank notification capture.
+- Fresh installs walk through a 4-step setup: language and theme, locale-suggested base currency and starting balances, budget cycle with a live preview of the current window and regional holiday calendar, and optional bank notification capture.
 - A First steps card on Home, one-time tips on each tab, and a `?` button on every screen open a short guide to logging, reading reports, and planning.
 - Adding another language only requires adding a new `app/src/main/res/values-<lang>/strings.xml` file and registering its tag in `locales_config.xml` and `LocaleHelper.kt`.
 
@@ -110,7 +110,7 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 - Switch between five adaptive launcher icons from Settings via `<activity-alias>`: Dark Wallet, Ivory Wallet, Sculpted V, Ivory V, and 2D Kinetic.
 - Lock the app with Android Biometric authentication or a local PIN.
 - Add a home-screen summary widget with a direct shortcut into the app.
-- Export and restore full JSON database snapshots, or export transaction history as CSV.
+- Export and restore full JSON database snapshots (including custom tracked bank apps and holiday preferences), export transaction history as CSV, or import CSV files from Velo, YNAB, Spendee, Wallet by BudgetBakers, and generic bank statements with an interactive preview before saving.
 
 ## Architecture and tech stack
 
@@ -158,13 +158,15 @@ app/src/main/java/com/velo/spend/
 │       ├── AppUpdateManager.kt      # In-app APK download, SHA-256 check & installer launch
 │       ├── BalanceSyncHelper.kt     # Culprit detection & stale adjustment cleanup for balance sync
 │       ├── BankCaptureLog.kt        # On-device ring buffer of the last 25 bank notifications
-│       ├── BankNotificationParser.kt # On-device parser for 15 bank & e-wallet packages
+│       ├── BankNotificationParser.kt # On-device parser for 39 built-in + custom bank packages (19 currencies)
 │       ├── CategoryLocalization.kt  # Canonical DB category names to localized labels
-│       ├── CurrencyRegistry.kt      # 12 currencies, minor-unit math, FX conversion, presets
+│       ├── CurrencyRegistry.kt      # 19 currencies, minor-unit math, FX conversion, locale defaults
 │       ├── InsightEngine.kt         # Deterministic plain-language financial takeaways
-│       ├── LocaleHelper.kt          # Per-app locale switching (API 26 to 35)
+│       ├── InstalledAppsHelper.kt   # Zero-permission installed launcher app lookup for custom bank capture
+│       ├── LocaleHelper.kt          # Per-app locale switching for 6 languages (API 26 to 35)
 │       ├── MerchantMemory.kt        # On-device category & wallet suggestions from tx history
-│       └── PaydayCycle.kt           # Payday cycle boundaries & Vietnam holiday shifting
+│       ├── PaydayCycle.kt           # Payday cycle boundaries & regional holiday shifting (VN/US/UK/SG/JP)
+│       └── UniversalCsvImporter.kt  # Delimiter/date/currency auto-detecting CSV importer with preview
 ├── service/
 │   ├── BankNotificationListener.kt  # Self-healing NotificationListenerService + catch-up sweep
 │   └── VeloReminderManager.kt       # Local AlarmManager / boot-safe reminder scheduling

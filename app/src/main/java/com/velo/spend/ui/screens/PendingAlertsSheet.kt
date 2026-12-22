@@ -825,7 +825,8 @@ fun PendingAlertReviewCard(
                 BalanceSyncHelper.isWalletEligibleForBankBalanceSync(
                     wallet = selectedWalletWithBal.wallet,
                     initialMatchedWalletId = initialWalletId,
-                    appLabel = alert.appLabel
+                    appLabel = alert.appLabel,
+                    alertCurrency = alertCurrency
                 )
             val queuedBankDelta = remember(queuedSameBankAlerts) {
                 queuedSameBankAlerts.sumOf { if (it.detectedType == "income") it.detectedAmount else -it.detectedAmount }
@@ -868,8 +869,8 @@ fun PendingAlertReviewCard(
                             Text(
                                 text = stringResource(
                                     R.string.inbox_bank_balance_diff,
-                                    formatMoney(reportedBalance, "VND"),
-                                    formatMoney(syncDiff, "VND", showSign = true)
+                                    formatMoney(reportedBalance, selectedWalletWithBal.wallet.currency),
+                                    formatMoney(syncDiff, selectedWalletWithBal.wallet.currency, showSign = true)
                                 ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -91,6 +91,7 @@ import com.velo.spend.R
 import com.velo.spend.data.model.CategoryEntity
 import com.velo.spend.data.model.PendingNotificationEntity
 import com.velo.spend.data.model.TransactionEntity
+import com.velo.spend.data.util.BankNotificationParser
 import com.velo.spend.data.util.CurrencyRegistry
 import com.velo.spend.data.util.localizedCategoryName
 import com.velo.spend.ui.components.CalculatorNumpad
@@ -177,7 +178,18 @@ fun AddTransactionSheet(
     var expr by remember(editing, prefillAlert) {
         val initialExpr = when {
             editing != null -> CurrencyRegistry.formatMinorForInput(editing.amount, editing.currency)
-            prefillAlert != null -> CurrencyRegistry.formatMinorForInput(prefillAlert.detectedAmount, initialWalletCurrency)
+            prefillAlert != null -> {
+                val targetWallet = state.walletsById[prefillWalletId ?: smartDefaultWalletId]
+                val alertCurrency = BankNotificationParser.detectCurrencyInText(prefillAlert.rawText, initialWalletCurrency)
+                val converted = CurrencyRegistry.convertMinor(
+                    amountMinor = prefillAlert.detectedAmount,
+                    fromCurrency = alertCurrency,
+                    fromRateToVnd = CurrencyRegistry.defaultRateToVnd(alertCurrency),
+                    toCurrency = initialWalletCurrency,
+                    toRateToVnd = targetWallet?.exchangeRateToVnd ?: CurrencyRegistry.defaultRateToVnd(initialWalletCurrency)
+                )
+                CurrencyRegistry.formatMinorForInput(converted, initialWalletCurrency)
+            }
             else -> ""
         }
         mutableStateOf(initialExpr)

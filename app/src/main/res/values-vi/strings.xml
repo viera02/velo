@@ -480,8 +480,8 @@
     <string name="onboarding_s4_quick_body">Chạm nút + ở bất kỳ màn hình nào để ghi khoản chi với bàn phím tính nhẩm và gợi ý theo thói quen.</string>
     <string name="onboarding_s4_bank_title">Tự nhận thông báo ngân hàng</string>
     <string name="onboarding_s4_bank_enabled">Đã bật</string>
-    <string name="onboarding_s4_bank_body_vnd">Đọc biến động số dư từ 15 ngân hàng và ví điện tử Việt Nam ngay trên máy, chờ bạn duyệt trước khi lưu.</string>
-    <string name="onboarding_s4_bank_body_other">Tính năng đọc thông báo trên máy có sẵn trong Tùy chỉnh (hiện hỗ trợ 15 ngân hàng và ví điện tử Việt Nam).</string>
+    <string name="onboarding_s4_bank_body_vnd">Đọc biến động số dư từ 39 ngân hàng và ví điện tử có sẵn (hoặc bất kỳ ứng dụng ngân hàng nào bạn thêm) ngay trên máy, chờ bạn duyệt trước khi lưu.</string>
+    <string name="onboarding_s4_bank_body_other">Đọc biến động số dư từ 39 ngân hàng và ví điện tử trong nước lẫn quốc tế (hoặc bất kỳ ứng dụng nào bạn thêm) ngay trên máy, chờ bạn duyệt trước khi lưu.</string>
     <string name="onboarding_s4_bank_cta">Bật nhận thông báo ngân hàng</string>
     <string name="onboarding_cycle_calendar">Theo tháng</string>
     <string name="onboarding_cycle_payday">Theo ngày lương</string>
@@ -621,13 +621,13 @@
     <string name="guide_plan_goals_title">Mục tiêu tiết kiệm</string>
     <string name="guide_plan_goals_body">Đặt mục tiêu như quỹ dự phòng hay du lịch rồi chạm + Nạp thêm để theo dõi tiến độ riêng biệt với tiền chi hằng ngày.</string>
     <string name="guide_more_bank_title">Tự nhận thông báo ngân hàng trên máy</string>
-    <string name="guide_more_bank_body">Bật quyền đọc thông báo trong Tùy chỉnh để tự tách giao dịch từ 15 ngân hàng và ví điện tử Việt Nam, rồi duyệt nhanh ở biểu tượng chuông.</string>
-    <string name="guide_more_fx_title">12 loại tiền tệ và tỷ giá tùy chỉnh</string>
+    <string name="guide_more_bank_body">Bật quyền đọc thông báo trong Tùy chỉnh để tự tách giao dịch từ 39 ngân hàng và ví có sẵn (hoặc bất kỳ app ngân hàng nào trên máy), rồi duyệt nhanh ở biểu tượng chuông.</string>
+    <string name="guide_more_fx_title">19 loại tiền tệ và tỷ giá tùy chỉnh</string>
     <string name="guide_more_fx_body">Lưu tài khoản theo nhiều loại tiền khác nhau, chọn đơn vị hiển thị chính trong Tùy chỉnh và tự chỉnh tỷ giá ngoại tuyến cho từng ví.</string>
     <string name="guide_more_widget_title">Widget màn hình chính, chủ đề và biểu tượng</string>
     <string name="guide_more_widget_body">Thêm widget Velo ra màn hình chính để ghi chi tiêu trong một chạm, hoặc đổi giữa 6 chủ đề màu và 5 biểu tượng ứng dụng trong Tùy chỉnh.</string>
     <string name="guide_more_backup_title">Khóa ứng dụng và sao lưu dữ liệu</string>
-    <string name="guide_more_backup_body">Khóa Velo bằng sinh trắc học hoặc mã PIN 4 số, và xuất bản sao lưu JSON đầy đủ hoặc file CSV bất cứ lúc nào trong Tùy chỉnh.</string>
+    <string name="guide_more_backup_body">Khóa Velo bằng sinh trắc học hoặc mã PIN 4 số, xuất sao lưu JSON đầy đủ, và xuất hoặc nhập sao kê CSV bất cứ lúc nào trong Tùy chỉnh.</string>
 
     <!-- Bank Listener Reliability & In-App Updates -->
     <string name="settings_listener_paused">Hệ thống tạm dừng</string>

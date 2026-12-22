@@ -70,16 +70,17 @@ object BalanceSyncHelper {
     }
 
     /**
-     * Checks whether a wallet is safe to compare against a bank notification's reported balance (`Số dư`).
-     * Never sync physical Cash against a bank's `Số dư`, and require same-bank match if the user
-     * switched away from the auto-matched wallet.
+     * Checks whether a wallet is safe to compare against a bank notification's reported balance.
+     * Never sync physical Cash against a bank's reported balance, require matching currency between
+     * wallet and alert, and require same-bank match if the user switched away from the auto-matched wallet.
      */
     fun isWalletEligibleForBankBalanceSync(
         wallet: WalletEntity,
         initialMatchedWalletId: Long,
-        appLabel: String
+        appLabel: String,
+        alertCurrency: String = "VND"
     ): Boolean {
-        if (!wallet.currency.equals("VND", ignoreCase = true)) return false
+        if (!wallet.currency.equals(alertCurrency, ignoreCase = true)) return false
         if (wallet.type.equals("Cash", ignoreCase = true)) return false
         if (wallet.id == initialMatchedWalletId) return true
         val bankKey = appLabel.lowercase()
@@ -95,7 +96,30 @@ object BalanceSyncHelper {
             bankKey.contains("bidv") -> listOf("bidv")
             bankKey.contains("acb") -> listOf("acb")
             bankKey.contains("vpbank") || bankKey.contains("vpb") -> listOf("vpbank", "vpb")
-            else -> emptyList()
+            bankKey.contains("revolut") -> listOf("revolut")
+            bankKey.contains("wise") -> listOf("wise")
+            bankKey.contains("monzo") -> listOf("monzo")
+            bankKey.contains("starling") -> listOf("starling")
+            bankKey.contains("n26") -> listOf("n26")
+            bankKey.contains("chase") -> listOf("chase")
+            bankKey.contains("bank of america") || bankKey.contains("bofa") -> listOf("bank of america", "bofa")
+            bankKey.contains("wells fargo") -> listOf("wells fargo")
+            bankKey.contains("citi") -> listOf("citi")
+            bankKey.contains("capital one") -> listOf("capital one")
+            bankKey.contains("amex") || bankKey.contains("american express") -> listOf("amex", "american express")
+            bankKey.contains("paypal") -> listOf("paypal")
+            bankKey.contains("venmo") -> listOf("venmo")
+            bankKey.contains("cash app") -> listOf("cash app")
+            bankKey.contains("dbs") -> listOf("dbs")
+            bankKey.contains("ocbc") -> listOf("ocbc")
+            bankKey.contains("uob") -> listOf("uob")
+            bankKey.contains("grab") -> listOf("grab")
+            bankKey.contains("touch 'n go") || bankKey.contains("tng") -> listOf("touch 'n go", "tng")
+            bankKey.contains("gcash") -> listOf("gcash")
+            bankKey.contains("paypay") -> listOf("paypay")
+            bankKey.contains("kakao") -> listOf("kakao")
+            bankKey.contains("gopay") -> listOf("gopay")
+            else -> listOf(bankKey.replace("(test)", "").trim()).filter { it.length >= 3 }
         }
         return keywords.any { kw ->
             if (kw.length <= 2) {

@@ -480,8 +480,8 @@
     <string name="onboarding_s4_quick_body">在任意页面点击 + 即可记账，支持键盘直接算术及基于习惯的快捷入口。</string>
     <string name="onboarding_s4_bank_title">银行通知自动捕获</string>
     <string name="onboarding_s4_bank_enabled">已连接</string>
-    <string name="onboarding_s4_bank_body_vnd">在本机读取 15 家越南银行和电子钱包的交易通知，生成草稿供您审核入账。</string>
-    <string name="onboarding_s4_bank_body_other">可在偏好设置中按需开启本机通知捕获（目前支持 15 家越南银行和电子钱包）。</string>
+    <string name="onboarding_s4_bank_body_vnd">在本机读取内置支持的 39 家银行和电子钱包（或您添加的任意银行应用）的交易通知，生成草稿供您审核入账。</string>
+    <string name="onboarding_s4_bank_body_other">在本机读取国内外 39 家银行和电子钱包（或您添加的任意银行应用）的交易通知，生成草稿供您审核入账。</string>
     <string name="onboarding_s4_bank_cta">开启银行通知捕获</string>
     <string name="onboarding_cycle_calendar">每月 1 日</string>
     <string name="onboarding_cycle_payday">发薪日周期</string>
@@ -621,13 +621,13 @@
     <string name="guide_plan_goals_title">储蓄目标</string>
     <string name="guide_plan_goals_body">为应急基金或旅行设定目标，存钱时点击 + 存入，让目标进度与日常现金清晰分离。</string>
     <string name="guide_more_bank_title">本机银行通知自动捕获</string>
-    <string name="guide_more_bank_body">在偏好设置中开启通知使用权，即可在本地解析 15 家越南银行和电子钱包的通知，再从首页铃铛一键确认入账。</string>
-    <string name="guide_more_fx_title">12 种币种与自定义 FX 汇率</string>
+    <string name="guide_more_bank_body">在偏好设置中开启通知使用权，即可在本地解析内置 39 家银行和电子钱包（或本机任意银行应用）的通知，再从首页铃铛一键确认入账。</string>
+    <string name="guide_more_fx_title">19 种币种与自定义 FX 汇率</string>
     <string name="guide_more_fx_body">支持多币种账户管理，可在偏好设置中选择主显示币种，并为各账户单独编辑离线汇率。</string>
     <string name="guide_more_widget_title">桌面小组件、主题与图标</string>
     <string name="guide_more_widget_body">添加 Velo 桌面小组件实现一键记账，并可在偏好设置中自由切换 6 款主题和 5 款应用图标。</string>
     <string name="guide_more_backup_title">应用锁与本地备份</string>
-    <string name="guide_more_backup_body">支持生物识别或 4 位 PIN 码保护隐私，随时可在偏好设置中导出完整 JSON 备份或 CSV 表格。</string>
+    <string name="guide_more_backup_body">支持生物识别或 4 位 PIN 码保护隐私，随时可在偏好设置中导出完整 JSON 备份，或导出与导入 CSV 账单。</string>
 
     <!-- Bank Listener Reliability & In-App Updates -->
     <string name="settings_listener_paused">已被系统暂停</string>

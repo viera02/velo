@@ -480,8 +480,8 @@
     <string name="onboarding_s4_quick_body">어느 탭에서든 + 버튼을 눌러 내장 계산기와 자주 쓰는 내역 바로가기로 지출을 바로 기록하세요.</string>
     <string name="onboarding_s4_bank_title">금융 알림 자동 인식</string>
     <string name="onboarding_s4_bank_enabled">연결됨</string>
-    <string name="onboarding_s4_bank_body_vnd">이 기기에서 베트남 주요 15개 은행 및 전자지갑의 알림을 읽어 확인 대기 목록에 자동으로 모아줍니다.</string>
-    <string name="onboarding_s4_bank_body_other">환경설정에서 기기 내 금융 알림 자동 인식을 켤 수 있습니다 (현재 베트남 15개 은행 및 전자지갑 지원).</string>
+    <string name="onboarding_s4_bank_body_vnd">기본 지원되는 39개 은행 및 전자지갑(또는 직접 추가한 은행 앱)의 알림을 기기에서 읽어 확인 대기 목록에 모아줍니다.</string>
+    <string name="onboarding_s4_bank_body_other">국내외 39개 은행 및 전자지갑(또는 직접 추가한 은행 앱)의 알림을 기기에서 읽어 확인 대기 목록에 모아줍니다.</string>
     <string name="onboarding_s4_bank_cta">금융 알림 켜기</string>
     <string name="onboarding_cycle_calendar">매월 1일 기준</string>
     <string name="onboarding_cycle_payday">급여일 주기</string>
@@ -621,13 +621,13 @@
     <string name="guide_plan_goals_title">저축 목표</string>
     <string name="guide_plan_goals_body">비상금이나 여행 자금 목표를 세우고 돈을 모을 때마다 + 저축하기를 눌러 일상 생활비와 구분해 진행률을 확인하세요.</string>
     <string name="guide_more_bank_title">기기 내 금융 알림 자동 인식</string>
-    <string name="guide_more_bank_body">환경설정에서 알림 접근을 허용하면 베트남 15개 은행 및 전자지갑 알림을 기기에서 분석해 홈의 종 아이콘에서 간편하게 승인할 수 있습니다.</string>
-    <string name="guide_more_fx_title">12개 통화와 사용자 지정 FX</string>
+    <string name="guide_more_bank_body">환경설정에서 알림 접근을 허용하면 기본 39개 은행 및 전자지갑(또는 기기에 설치된 은행 앱) 알림을 로컬에서 분석해 홈의 종 아이콘에서 승인할 수 있습니다.</string>
+    <string name="guide_more_fx_title">19개 통화와 사용자 지정 FX</string>
     <string name="guide_more_fx_body">여러 통화의 계좌를 함께 관리하고, 환경설정에서 기본 표시 통화를 선택하거나 계좌별 오프라인 환율을 직접 수정할 수 있습니다.</string>
     <string name="guide_more_widget_title">위젯, 테마 및 앱 아이콘</string>
     <string name="guide_more_widget_body">Velo 홈 화면 위젯으로 한 번에 거래를 기록하고, 환경설정에서 6가지 테마와 5가지 앱 아이콘을 자유롭게 바꿔보세요.</string>
     <string name="guide_more_backup_title">앱 잠금과 로컬 백업</string>
-    <string name="guide_more_backup_body">생체 인증이나 4자리 PIN으로 Velo를 보호하고, 환경설정에서 언제든 전체 JSON 백업이나 CSV 파일로 내보낼 수 있습니다.</string>
+    <string name="guide_more_backup_body">생체 인증이나 4자리 PIN으로 Velo를 보호하고, 환경설정에서 언제든 전체 JSON 백업을 저장하거나 CSV 내역을 내보내고 가져올 수 있습니다.</string>
 
     <!-- Bank Listener Reliability & In-App Updates -->
     <string name="settings_listener_paused">시스템에 의해 일시 중지됨</string>

@@ -603,18 +603,21 @@ fun OnboardingScreen(
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
-                                                    val isVi = activeLocale.language.equals("vi", ignoreCase = true)
+                                                    val lang = activeLocale.language.lowercase(Locale.US)
                                                     listOf(5, 10, 15, 20, 25, 28).forEach { d ->
-                                                        val lbl = if (isVi) {
-                                                            "$d"
-                                                        } else {
-                                                            val sfx = when (d) {
-                                                                1, 21 -> "st"
-                                                                2, 22 -> "nd"
-                                                                3, 23 -> "rd"
-                                                                else -> "th"
+                                                        val lbl = when (lang) {
+                                                            "en" -> {
+                                                                val sfx = when (d) {
+                                                                    1, 21 -> "st"
+                                                                    2, 22 -> "nd"
+                                                                    3, 23 -> "rd"
+                                                                    else -> "th"
+                                                                }
+                                                                "$d$sfx"
                                                             }
-                                                            "$d$sfx"
+                                                            "ja", "zh" -> "${d}日"
+                                                            "ko" -> "${d}일"
+                                                            else -> "$d"
                                                         }
                                                         FilterChip(
                                                             selected = paydayDay == d,
@@ -779,7 +782,7 @@ fun OnboardingScreen(
                                                 )
                                             }
                                         }
-                                        if (isVnd && !notifAccessGranted) {
+                                        if (!notifAccessGranted) {
                                             VeloTonalButton(
                                                 onClick = { showNotifDisclosure = true },
                                                 modifier = Modifier.fillMaxWidth()

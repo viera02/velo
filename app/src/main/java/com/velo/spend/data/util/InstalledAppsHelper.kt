@@ -45,11 +45,17 @@ object InstalledAppsHelper {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
         val resolved = runCatching { pm.queryIntentActivities(launcherIntent, 0) }.getOrDefault(emptyList())
-        val byPkg = LinkedHashMap<String, String>()
+        val byPkg = LinkedHashMap<String, String>(resolved.size)
         for (ri in resolved) {
-            val pkg = ri.activityInfo?.packageName ?: continue
+            val ai = ri.activityInfo ?: continue
+            val pkg = ai.packageName ?: continue
             if (pkg == selfPkg || pkg in byPkg) continue
-            val label = runCatching { ri.loadLabel(pm).toString().trim() }.getOrDefault("")
+            val fastLabel = ri.nonLocalizedLabel?.toString()?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: ai.nonLocalizedLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            val label = fastLabel ?: runCatching {
+                pm.getApplicationLabel(ai.applicationInfo).toString().trim()
+            }.getOrDefault("")
             byPkg[pkg] = label.ifBlank { pkg.substringAfterLast('.') }
         }
         val list = byPkg.entries
