@@ -41,7 +41,8 @@ data class AppSettings(
     val dismissedUpdateTag: String = "",
     val disabledBankPackages: Set<String> = emptySet(),
     val customBankApps: Map<String, String> = emptyMap(),
-    val bankWalletOverrides: Map<String, Long> = emptyMap()
+    val bankWalletOverrides: Map<String, Long> = emptyMap(),
+    val dismissedRecapCycle: String = ""
 )
 
 class VeloPrefs(private val context: Context) {
@@ -73,6 +74,7 @@ class VeloPrefs(private val context: Context) {
         val DISABLED_BANK_PACKAGES = stringSetPreferencesKey("disabled_bank_packages_v1")
         val CUSTOM_BANK_APPS = stringSetPreferencesKey("custom_bank_apps_v1")
         val BANK_WALLET_OVERRIDES = stringSetPreferencesKey("bank_wallet_overrides_v1")
+        val DISMISSED_RECAP_CYCLE = stringPreferencesKey("dismissed_recap_cycle_v1")
     }
 
     val settingsFlow: Flow<AppSettings> = context.veloDataStore.data.map { p ->
@@ -107,7 +109,8 @@ class VeloPrefs(private val context: Context) {
             dismissedUpdateTag = p[Keys.DISMISSED_UPDATE_TAG] ?: "",
             disabledBankPackages = p[Keys.DISABLED_BANK_PACKAGES] ?: emptySet(),
             customBankApps = parseCustomBankApps(p[Keys.CUSTOM_BANK_APPS] ?: emptySet()),
-            bankWalletOverrides = parseBankWalletOverrides(p[Keys.BANK_WALLET_OVERRIDES] ?: emptySet())
+            bankWalletOverrides = parseBankWalletOverrides(p[Keys.BANK_WALLET_OVERRIDES] ?: emptySet()),
+            dismissedRecapCycle = p[Keys.DISMISSED_RECAP_CYCLE] ?: ""
         )
     }
 
@@ -212,6 +215,10 @@ class VeloPrefs(private val context: Context) {
 
     suspend fun setDismissedUpdateTag(tag: String) {
         context.veloDataStore.edit { it[Keys.DISMISSED_UPDATE_TAG] = tag }
+    }
+
+    suspend fun setDismissedRecapCycle(cycleKey: String) {
+        context.veloDataStore.edit { it[Keys.DISMISSED_RECAP_CYCLE] = cycleKey }
     }
 
     suspend fun setBankPackageEnabled(pkg: String, enabled: Boolean) {

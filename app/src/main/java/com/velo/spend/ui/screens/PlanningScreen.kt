@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -99,13 +100,14 @@ fun PlanningScreen(
     onDeleteBudget: (BudgetEntity) -> Unit,
     onSaveRecurring: (RecurringEntity) -> Unit,
     onDeleteRecurring: (RecurringEntity) -> Unit,
-    onLogRecurring: (RecurringEntity) -> Unit,
+    onLogRecurring: (RecurringEntity, Long?, Long?, Boolean) -> Unit,
     onSaveDebt: (DebtEntity) -> Unit,
     onDeleteDebt: (DebtEntity) -> Unit,
     onPayDebt: (DebtEntity, Long, Long, String) -> Unit,
     onSaveGoal: (SavingsGoalEntity) -> Unit,
     onDeleteGoal: (SavingsGoalEntity) -> Unit,
     onContributeGoal: (SavingsGoalEntity, Long) -> Unit,
+    onOpenPaydaySplit: () -> Unit = {},
     onOpenGuide: () -> Unit = {},
     onDismissTip: () -> Unit = {}
 ) {
@@ -130,6 +132,7 @@ fun PlanningScreen(
     var confirmDeleteRec by remember { mutableStateOf<RecurringEntity?>(null) }
     var confirmDeleteDebt by remember { mutableStateOf<DebtEntity?>(null) }
     var confirmDeleteGoal by remember { mutableStateOf<SavingsGoalEntity?>(null) }
+    var loggingVariableRec by remember { mutableStateOf<RecurringEntity?>(null) }
     var loggedRecIds by remember { mutableStateOf(setOf<Long>()) }
 
     val monthExpenses = remember(state.transactions, state.selectedMonth, state.settings) {
@@ -171,27 +174,43 @@ fun PlanningScreen(
                 Spacer(Modifier.width(4.dp))
                 GuideIconButton(onClick = onOpenGuide)
             }
-            Surface(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable {
-                        when (section) {
-                            "budgets" -> showBudgetDlg = true
-                            "recurring" -> showRecDlg = true
-                            "debts" -> showDebtDlg = true
-                            "goals" -> showGoalDlg = true
-                        }
-                    },
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = CircleShape
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onOpenPaydaySplit() },
+                    color = theme.recessedSurface,
+                    shape = CircleShape
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.action_new), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        stringResource(R.string.payday_split_btn),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable {
+                            when (section) {
+                                "budgets" -> showBudgetDlg = true
+                                "recurring" -> showRecDlg = true
+                                "debts" -> showDebtDlg = true
+                                "goals" -> showGoalDlg = true
+                            }
+                        },
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = CircleShape
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.action_new), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
@@ -485,7 +504,26 @@ fun PlanningScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(rec.title, style = MaterialTheme.typography.titleMedium)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(rec.title, style = MaterialTheme.typography.titleMedium)
+                                            if (rec.isVariable) {
+                                                val amber = if (theme.isDark) Color(0xFFE5A93B) else Color(0xFFC27A14)
+                                                Surface(
+                                                    color = amber.copy(alpha = 0.15f),
+                                                    shape = CircleShape
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.plan_bill_est_badge),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = amber,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
                                             "${localizedCategoryName(rec.categoryName)} · ${localizedFrequency(rec.frequency)} · ${stringResource(R.string.plan_due_date, rec.nextDueDateIso)}" +
                                                 (recWallet?.name?.let { " · $it" } ?: ""),
@@ -493,13 +531,22 @@ fun PlanningScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    VeloMoneyText(
-                                        amount = rec.amount,
-                                        currency = recWallet?.currency ?: baseCurrency,
-                                        hide = hide,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (rec.type == "income") theme.incomeColor else MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (rec.isVariable && !hide) {
+                                            Text(
+                                                text = "~",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        VeloMoneyText(
+                                            amount = rec.amount,
+                                            currency = recWallet?.currency ?: baseCurrency,
+                                            hide = hide,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = if (rec.type == "income") theme.incomeColor else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(
@@ -510,8 +557,12 @@ fun PlanningScreen(
                                     VeloTonalButton(
                                         onClick = {
                                             if (!alreadyLogged) {
-                                                loggedRecIds = loggedRecIds + rec.id
-                                                onLogRecurring(rec)
+                                                if (rec.isVariable) {
+                                                    loggingVariableRec = rec
+                                                } else {
+                                                    loggedRecIds = loggedRecIds + rec.id
+                                                    onLogRecurring(rec, null, null, false)
+                                                }
                                             }
                                         },
                                         enabled = !alreadyLogged
@@ -610,23 +661,39 @@ fun PlanningScreen(
                         }
                     }
                     items(state.goals, key = { it.id }) { g ->
-                        val pct = if (g.targetAmount > 0L) (g.savedAmount.toFloat() / g.targetAmount.toFloat()) else 0f
+                        val linkedIds = g.linkedWalletIdSet()
+                        val effectiveSaved = state.goalEffectiveSavedMap[g.id] ?: g.savedAmount
+                        val pct = if (g.targetAmount > 0L) (effectiveSaved.toFloat() / g.targetAmount.toFloat()) else 0f
                         VeloCard(
                             modifier = Modifier.clickable { editingGoal = g }
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(g.name, style = MaterialTheme.typography.titleMedium)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(g.name, style = MaterialTheme.typography.titleMedium)
+                                        if (linkedIds.isNotEmpty()) {
+                                            Text(
+                                                text = if (linkedIds.size == 1) {
+                                                    stringResource(R.string.plan_goal_synced_one)
+                                                } else {
+                                                    stringResource(R.string.plan_goal_synced_many, linkedIds.size)
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = theme.incomeColor
+                                            )
+                                        }
+                                    }
                                     Text("${(pct * 100f).roundToInt()}%", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 VeloProgressBar(progress = pct, color = MaterialTheme.colorScheme.primary, height = 5.dp)
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    "${formatMoney(g.savedAmount, baseCurrency, hide)} / ${formatMoney(g.targetAmount, baseCurrency, hide)}",
+                                    "${formatMoney(effectiveSaved, baseCurrency, hide)} / ${formatMoney(g.targetAmount, baseCurrency, hide)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -636,8 +703,16 @@ fun PlanningScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    VeloTonalButton(onClick = { contributingGoal = g }) {
-                                        Text(stringResource(R.string.plan_contribute), style = MaterialTheme.typography.labelMedium)
+                                    if (linkedIds.isEmpty()) {
+                                        VeloTonalButton(onClick = { contributingGoal = g }) {
+                                            Text(stringResource(R.string.plan_contribute), style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    } else {
+                                        Text(
+                                            text = stringResource(R.string.plan_goal_synced_footer),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                     Icon(
                                         Icons.Rounded.MoreHoriz,
@@ -805,6 +880,12 @@ fun PlanningScreen(
             mutableStateOf(existingR?.let { CurrencyRegistry.formatMinorForInput(it.amount, initCur) } ?: "")
         }
         var freq by remember(existingR) { mutableStateOf(existingR?.frequency ?: "monthly") }
+        var dueDateIso by remember(existingR) {
+            mutableStateOf(existingR?.nextDueDateIso ?: LocalDate.now().plusMonths(1).toString())
+        }
+        var isVariable by remember(existingR) { mutableStateOf(existingR?.isVariable ?: false) }
+        var showBillDatePicker by remember(existingR) { mutableStateOf(false) }
+
         AlertDialog(
             onDismissRequest = {
                 showRecDlg = false
@@ -829,14 +910,37 @@ fun PlanningScreen(
                         label = stringResource(R.string.plan_amount_currency, pickedWalletCurrency),
                         currency = pickedWalletCurrency
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(stringResource(R.string.plan_bill_variable_toggle), style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                stringResource(R.string.plan_bill_variable_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = isVariable, onCheckedChange = { isVariable = it })
+                    }
+                    OutlinedButton(
+                        onClick = { showBillDatePicker = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("${stringResource(R.string.plan_bill_due_date_label)}: $dueDateIso")
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(listOf("weekly", "monthly", "yearly")) { f ->
-                            FilterChip(selected = freq == f, onClick = { freq = f }, label = { Text(localizedFrequency(f)) })
+                            FilterChip(selected = freq == f, onClick = { freq = f }, colors = chipColors, label = { Text(localizedFrequency(f)) })
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(state.expenseCategoriesByFreq) { c ->
-                            FilterChip(selected = cat == c.name, onClick = { cat = c.name }, label = { Text(localizedCategoryName(c.name)) })
+                            FilterChip(selected = cat == c.name, onClick = { cat = c.name }, colors = chipColors, label = { Text(localizedCategoryName(c.name)) })
                         }
                     }
                     if (state.wallets.size > 1) {
@@ -845,6 +949,7 @@ fun PlanningScreen(
                                 FilterChip(
                                     selected = pickedWalletId == wb.wallet.id,
                                     onClick = { pickedWalletId = wb.wallet.id },
+                                    colors = chipColors,
                                     label = { Text(wb.wallet.name) }
                                 )
                             }
@@ -865,10 +970,11 @@ fun PlanningScreen(
                                 categoryName = cat.trim(),
                                 walletId = pickedWalletId,
                                 frequency = freq,
-                                nextDueDateIso = existingR?.nextDueDateIso ?: LocalDate.now().plusMonths(1).toString(),
+                                nextDueDateIso = dueDateIso,
                                 autoLog = existingR?.autoLog ?: false,
                                 active = existingR?.active ?: true,
-                                note = existingR?.note ?: ""
+                                note = existingR?.note ?: "",
+                                isVariable = isVariable
                             )
                         )
                         showRecDlg = false
@@ -889,6 +995,92 @@ fun PlanningScreen(
                         editingRec = null
                     }) { Text(stringResource(R.string.action_cancel)) }
                 }
+            }
+        )
+
+        if (showBillDatePicker) {
+            val initMillis = runCatching {
+                LocalDate.parse(dueDateIso).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            }.getOrDefault(System.currentTimeMillis())
+            val dpState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
+            DatePickerDialog(
+                onDismissRequest = { showBillDatePicker = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        dpState.selectedDateMillis?.let { ms ->
+                            dueDateIso = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate().toString()
+                        }
+                        showBillDatePicker = false
+                    }) { Text(stringResource(R.string.action_ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBillDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
+                }
+            ) {
+                DatePicker(state = dpState)
+            }
+        }
+    }
+
+    loggingVariableRec?.let { rec ->
+        var pickedWalletId by remember(rec.id) { mutableStateOf(rec.walletId) }
+        val wCur = state.walletsById[pickedWalletId]?.currency ?: baseCurrency
+        var actualText by remember(rec.id, wCur) {
+            mutableStateOf(CurrencyRegistry.formatMinorForInput(rec.amount, wCur))
+        }
+        var updateEst by remember(rec.id) { mutableStateOf(true) }
+        val parsedActual = CurrencyRegistry.parseInputToMinor(actualText, wCur) ?: 0L
+        AlertDialog(
+            onDismissRequest = { loggingVariableRec = null },
+            title = { Text(stringResource(R.string.plan_log_confirm_title, rec.title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    VeloMoneyOutlinedField(
+                        value = actualText,
+                        onValueChange = { actualText = it },
+                        label = stringResource(R.string.plan_amount_currency, wCur),
+                        currency = wCur
+                    )
+                    if (state.wallets.size > 1) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(state.wallets) { wb ->
+                                FilterChip(
+                                    selected = pickedWalletId == wb.wallet.id,
+                                    onClick = { pickedWalletId = wb.wallet.id },
+                                    colors = chipColors,
+                                    label = { Text(wb.wallet.name) }
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.plan_log_update_estimate),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
+                        Switch(checked = updateEst, onCheckedChange = { updateEst = it })
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = parsedActual > 0L,
+                    onClick = {
+                        if (parsedActual > 0L) {
+                            loggedRecIds = loggedRecIds + rec.id
+                            onLogRecurring(rec, parsedActual, pickedWalletId, updateEst)
+                            loggingVariableRec = null
+                        }
+                    }
+                ) { Text(stringResource(R.string.plan_log_confirm_btn)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { loggingVariableRec = null }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -972,6 +1164,7 @@ fun PlanningScreen(
         var target by remember(existingG, baseCurrency) {
             mutableStateOf(existingG?.let { CurrencyRegistry.formatMinorForInput(it.targetAmount, baseCurrency) } ?: "")
         }
+        var linkedWalletIds by remember(existingG) { mutableStateOf(existingG?.linkedWalletIdSet() ?: emptySet()) }
         AlertDialog(
             onDismissRequest = {
                 showGoalDlg = false
@@ -979,7 +1172,10 @@ fun PlanningScreen(
             },
             title = { Text(stringResource(if (existingG == null) R.string.plan_goal_dialog_new else R.string.plan_goal_dialog_edit)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
@@ -993,6 +1189,35 @@ fun PlanningScreen(
                         label = stringResource(R.string.plan_goal_target, baseCurrency),
                         currency = baseCurrency
                     )
+                    if (state.wallets.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            stringResource(R.string.plan_goal_link_hdr),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            stringResource(R.string.plan_goal_link_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(state.wallets, key = { it.wallet.id }) { wb ->
+                                val isLinked = wb.wallet.id in linkedWalletIds
+                                FilterChip(
+                                    selected = isLinked,
+                                    onClick = {
+                                        linkedWalletIds = if (isLinked) linkedWalletIds - wb.wallet.id else linkedWalletIds + wb.wallet.id
+                                    },
+                                    colors = chipColors,
+                                    leadingIcon = if (isLinked) {
+                                        { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp)) }
+                                    } else null,
+                                    label = { Text(wb.wallet.name) }
+                                )
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -1008,7 +1233,8 @@ fun PlanningScreen(
                                 targetDateIso = existingG?.targetDateIso ?: "",
                                 iconKey = existingG?.iconKey ?: "savings",
                                 colorHex = existingG?.colorHex ?: 0xFF38BDF8,
-                                note = existingG?.note ?: ""
+                                note = existingG?.note ?: "",
+                                linkedWalletIds = linkedWalletIds.sorted().joinToString(",")
                             )
                         )
                         showGoalDlg = false

@@ -146,7 +146,10 @@ fun DashboardScreen(
     onOpenGuide: () -> Unit = {},
     updateState: UpdateState = UpdateState.Idle,
     onOpenUpdateDialog: () -> Unit = {},
-    onDismissUpdateBanner: (String) -> Unit = {}
+    onDismissUpdateBanner: (String) -> Unit = {},
+    onOpenCycleRecap: () -> Unit = {},
+    onDismissCycleRecap: (String) -> Unit = {},
+    onOpenPaydaySplit: () -> Unit = {}
 ) {
     val theme = LocalVeloTheme.current
     val ctx = LocalContext.current
@@ -259,7 +262,7 @@ fun DashboardScreen(
 
             // Editorial Open-Canvas Hero Balance + Liquidity Split + Calm Status Dot Pills
             item(key = "hero") {
-                val hasMultiRole = state.reserveTotalVnd > 0L || state.savingsTotalVnd > 0L
+                val hasMultiRole = state.billsEnvelopeTotalVnd > 0L || state.reserveTotalVnd > 0L || state.savingsTotalVnd > 0L
                 val heroAmount = if (showSpendableHero && hasMultiRole) state.spendableTotalVnd else state.totalNetWorthVnd
                 val cycleLabel = PaydayCycle.formatCycleTitle(
                     state.currentMonthIso,
@@ -274,6 +277,7 @@ fun DashboardScreen(
                     cycleLabel
                 )
                 val spendColor = theme.incomeColor
+                val billsColor = if (theme.isDark) Color(0xFFE5A93B) else Color(0xFFD97706)
                 val reserveColor = Color(0xFF818CF8)
                 val savingsColor = Color(0xFF94A3B8)
 
@@ -354,12 +358,13 @@ fun DashboardScreen(
                         }
                     }
 
-                    // Proportional Liquidity Split (Spendable vs Reserve vs Savings)
+                    // Proportional Liquidity Split (Spendable vs Bills vs Reserve vs Savings)
                     if (hasMultiRole && state.totalNetWorthVnd > 0L) {
                         val spPos = state.spendableTotalVnd.coerceAtLeast(0L)
+                        val blPos = state.billsEnvelopeTotalVnd.coerceAtLeast(0L)
                         val rsPos = state.reserveTotalVnd.coerceAtLeast(0L)
                         val svPos = state.savingsTotalVnd.coerceAtLeast(0L)
-                        val denom = (spPos + rsPos + svPos).coerceAtLeast(1L).toFloat()
+                        val denom = (spPos + blPos + rsPos + svPos).coerceAtLeast(1L).toFloat()
                         Spacer(Modifier.height(10.dp))
                         Row(
                             modifier = Modifier
@@ -375,6 +380,15 @@ fun DashboardScreen(
                                         .fillMaxHeight()
                                         .clip(CircleShape)
                                         .background(spendColor.copy(alpha = if (showSpendableHero) 1f else 0.85f))
+                                )
+                            }
+                            if (blPos > 0L) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight((blPos / denom).coerceAtLeast(0.04f))
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(billsColor.copy(alpha = if (showSpendableHero) 0.45f else 0.85f))
                                 )
                             }
                             if (rsPos > 0L) {
@@ -409,6 +423,16 @@ fun DashboardScreen(
                                 ),
                                 emphasized = showSpendableHero
                             )
+                            if (state.billsEnvelopeTotalVnd != 0L) {
+                                LiquidityDotItem(
+                                    color = billsColor,
+                                    label = stringResource(
+                                        R.string.liquidity_bills,
+                                        if (hide) "••••" else formatCompactMoney(state.billsEnvelopeTotalVnd, baseCurrency)
+                                    ),
+                                    emphasized = false
+                                )
+                            }
                             if (state.reserveTotalVnd != 0L) {
                                 LiquidityDotItem(
                                     color = reserveColor,
@@ -490,7 +514,12 @@ fun DashboardScreen(
                                 )
                             }
                         }
-                        if (state.upcomingBillsTotalVnd > 0L) {
+                        val displayedBillsAmt = if (state.billsEnvelopeTotalVnd > 0L) {
+                            state.upcomingBillsFromSpendingVnd
+                        } else {
+                            state.upcomingBillsTotalVnd
+                        }
+                        if (displayedBillsAmt > 0L) {
                             Surface(
                                 modifier = Modifier
                                     .clip(CircleShape)
@@ -504,7 +533,7 @@ fun DashboardScreen(
                                     } else {
                                         stringResource(
                                             R.string.pill_bills_free,
-                                            formatCompactMoney(state.upcomingBillsTotalVnd, baseCurrency),
+                                            formatCompactMoney(displayedBillsAmt, baseCurrency),
                                             formatCompactMoney(state.freeToSpendVnd, baseCurrency)
                                         )
                                     },
@@ -809,6 +838,49 @@ fun DashboardScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                                     )
                                 }
+                                state.currentWeeklyPace?.let { wp ->
+                                    val curWk = wp.weeks.getOrNull(wp.currentWeekIndex - 1)
+                                    if (curWk != null && curWk.targetMinor > 0L) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            val wkOver = curWk.spentMinor > curWk.targetMinor
+                                            Text(
+                                                text = if (hide) {
+                                                    stringResource(R.string.pace_week_chip_hidden, curWk.weekIndex)
+                                                } else {
+                                                    stringResource(
+                                                        R.string.pace_week_chip,
+                                                        curWk.weekIndex,
+                                                        formatCompactMoney(curWk.spentMinor, baseCurrency),
+                                                        formatCompactMoney(curWk.targetMinor, baseCurrency)
+                                                    )
+                                                },
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (wkOver) theme.expenseColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Surface(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { onOpenPaydaySplit() },
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                                                shape = CircleShape
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.payday_split_btn),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         state.insights.homePace?.let { paceInsight ->
@@ -821,6 +893,75 @@ fun DashboardScreen(
                     }
                 }
                 Spacer(Modifier.height(26.dp))
+            }
+
+            // Last Cycle Recap Banner (auto-surfaces on Days 1-4 after payday, dismissible per cycle)
+            if (state.showHomeRecapBanner && state.lastCompletedCycleRecap != null) {
+                val recap = state.lastCompletedCycleRecap
+                item(key = "cycle_recap_banner") {
+                    val recapPeriod = remember(recap.cycleKey, state.settings, locale) {
+                        PaydayCycle.formatCycleTitle(
+                            recap.cycleKey,
+                            state.settings.paydayCycleEnabled,
+                            state.settings.paydayDay,
+                            state.settings.paydayShiftBusinessDay,
+                            locale,
+                            HolidayCalendar.fromCode(state.settings.paydayHolidayRegion)
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(0.75.dp, theme.incomeColor.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                            .clickable { onOpenCycleRecap() },
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.recap_banner_title, recapPeriod),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = theme.incomeColor
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = if (recap.savingsRatePct != null && recap.netMinor >= 0L) {
+                                        stringResource(
+                                            R.string.recap_banner_saved,
+                                            if (hide) "••••" else formatCompactMoney(recap.netMinor, baseCurrency),
+                                            recap.savingsRatePct
+                                        )
+                                    } else {
+                                        stringResource(
+                                            R.string.recap_banner_spent,
+                                            if (hide) "••••" else formatCompactMoney(recap.expenseMinor, baseCurrency)
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            IconButton(
+                                onClick = { onDismissCycleRecap(recap.cycleKey) },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.action_close),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
             }
 
             // In-App Update Available Banner (dismissible per release tag)
@@ -901,6 +1042,7 @@ fun DashboardScreen(
                             val tint = Color(wb.wallet.colorHex)
                             val localizedType = localizedWalletType(wb.wallet.type).uppercase(locale)
                             val roleTag = when (wb.wallet.role.lowercase()) {
+                                "bills" -> "${stringResource(R.string.wallet_role_bills).uppercase(locale)} · $localizedType"
                                 "reserve" -> "${stringResource(R.string.wallet_role_reserve).uppercase(locale)} · $localizedType"
                                 "savings" -> if (wb.wallet.maturityDateIso.isNotBlank()) {
                                     stringResource(R.string.wallet_role_term_savings)
@@ -1392,6 +1534,7 @@ fun WalletEditorDialog(
 
     val roles = listOf(
         "spending" to stringResource(R.string.wallet_role_spending),
+        "bills" to stringResource(R.string.wallet_role_bills),
         "reserve" to stringResource(R.string.wallet_role_reserve),
         "savings" to stringResource(R.string.wallet_role_savings)
     )
@@ -1405,6 +1548,7 @@ fun WalletEditorDialog(
 
     val roleHint = stringResource(
         when (role) {
+            "bills" -> R.string.wallet_hint_bills
             "reserve" -> R.string.wallet_hint_reserve
             "savings" -> R.string.wallet_hint_savings
             else -> R.string.wallet_hint_spending
@@ -1871,6 +2015,7 @@ private fun buildWalletCardMeta(
                 else -> ctx.getString(R.string.wallet_meta_savings_vault)
             }
         }
+        "bills" -> wallet.note.ifBlank { ctx.getString(R.string.wallet_meta_bills_envelope) }
         "reserve" -> wallet.note.ifBlank { ctx.getString(R.string.wallet_meta_backup_reserve) }
         else -> wallet.note.ifBlank { ctx.getString(R.string.wallet_meta_daily_liquid) }
     }

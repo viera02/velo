@@ -55,7 +55,7 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 
 ### Accounts and liquidity
 
-- Assign each wallet a role (`Spending`, `Reserve`, or `Savings`) so day-to-day cash stays separate from emergency funds and long-term savings.
+- Assign each wallet a role (`Spending`, `Bills`, `Reserve`, or `Savings`) so day-to-day cash stays separate from dedicated bill envelopes, emergency funds, and long-term savings. Bills tied to a `Bills` envelope are not double-deducted from daily spendable cash.
 - Switch the home summary between immediately spendable cash and total net worth across all wallets.
 - Track term deposits with maturity dates, countdown badges, and annual percentage yield (APY).
 - Hold balances across 19 supported currencies (`VND`, `USD`, `EUR`, `GBP`, `JPY`, `KRW`, `SGD`, `AUD`, `CAD`, `THB`, `CNY`, `IDR`, `MYR`, `PHP`, `INR`, `CHF`, `NZD`, `HKD`, and `TWD`), choose any base display currency, and customize per-account exchange rates offline.
@@ -85,8 +85,9 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 ### Budgets, bills, and spending pace
 
 - Exclude fixed obligations or recurring transfers (such as `Family`) from overall budgets so planned outflows do not distort daily spending limits.
-- A time-adjusted pace bar compares budget usage against where today sits in the cycle so you can see if you are spending ahead of or behind schedule.
-- Track recurring bills, personal IOUs and debts, and savings goals alongside budgets.
+- A time-adjusted pace bar and weekly checkpoints compare budget usage against where today sits in the cycle so you can spot early-cycle overspending before the final week.
+- Track fixed or variable/estimated recurring bills (with a confirm-amount dialog on log and automatic estimate updates), personal IOUs and debts, and savings goals that can auto-sync from linked accounts.
+- Use the Payday Split planner to preview remaining daily and weekly runway after upcoming bills before moving money into reserves or savings.
 - Schedule local notifications for upcoming bills and daily check-ins, with automatic rescheduling after a reboot.
 
 ### Reports and insights
@@ -94,7 +95,7 @@ If you prefer a strictly offline build with no `INTERNET` permission at all, [v1
 - Compare category totals against the previous cycle to see which categories rose or fell the most.
 - Inspect spending intensity day by day on an interactive cycle heatmap.
 - View category breakdowns in a donut chart, 6-cycle income vs. expense cashflow bars, and a historical net worth line with cycle windows and cycle-over-cycle deltas.
-- Read a short plain-language takeaway under each report (for example, how this cycle compares with the last one, or which weekday you spend the most). Insights are computed on-device and respect hidden balances.
+- Read a short plain-language takeaway under each report (for example, how this cycle compares with the last one, or which weekday you spend the most), plus weekly pace bars (`W1–W4`) and an automatic end-of-cycle recap on payday summarizing savings rate, front-loading, budget breach day, and large-purchase outliers. All insights run on-device and respect hidden balances.
 
 ### Languages and first-run setup
 

@@ -8,7 +8,7 @@ data class WalletEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val type: String = "Cash", // Cash, Bank, Card, E-Wallet, Savings, Investment
-    val role: String = "spending", // spending, reserve, savings
+    val role: String = "spending", // spending, bills, reserve, savings
     val currency: String = "VND",
     val initialBalance: Long = 0L,
     val exchangeRateToVnd: Double = 1.0,
@@ -76,7 +76,8 @@ data class RecurringEntity(
     val nextDueDateIso: String, // YYYY-MM-DD
     val autoLog: Boolean = false,
     val note: String = "",
-    val active: Boolean = true
+    val active: Boolean = true,
+    val isVariable: Boolean = false
 )
 
 @Entity(tableName = "debts")
@@ -101,8 +102,12 @@ data class SavingsGoalEntity(
     val targetDateIso: String = "",
     val iconKey: String = "savings",
     val colorHex: Long = 0xFF38BDF8,
-    val note: String = ""
-)
+    val note: String = "",
+    val linkedWalletIds: String = ""
+) {
+    fun linkedWalletIdSet(): Set<Long> =
+        linkedWalletIds.split(",").mapNotNull { it.trim().toLongOrNull() }.filter { it > 0L }.toSet()
+}
 
 @Entity(tableName = "pending_notifications")
 data class PendingNotificationEntity(

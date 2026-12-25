@@ -2,6 +2,8 @@ package com.velo.spend.data.util
 
 import androidx.compose.runtime.Immutable
 import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -229,6 +231,60 @@ sealed interface BudgetInsight {
         override val tone: InsightTone = InsightTone.POSITIVE
     }
 }
+
+@Immutable
+data class WeekSliceStat(
+    val weekIndex: Int, // 1..4
+    val days: Int,
+    val spentMinor: Long,
+    val targetMinor: Long,
+    val isCurrent: Boolean,
+    val isFuture: Boolean
+)
+
+@Immutable
+data class WeeklyPaceSummary(
+    val weeks: List<WeekSliceStat>,
+    val currentWeekIndex: Int,
+    val firstHalfDailyMinor: Long,
+    val secondHalfDailyMinor: Long,
+    val isFrontLoaded: Boolean
+)
+
+@Immutable
+data class CategoryOutlierInsight(
+    val categoryName: String,
+    val itemCount: Int,
+    val itemsTotalMinor: Long,
+    val sharePct: Int
+)
+
+@Immutable
+data class CycleRecapSummary(
+    val cycleKey: String,
+    val incomeMinor: Long,
+    val expenseMinor: Long,
+    val netMinor: Long,
+    val savingsRatePct: Int?,
+    val prev3AvgSavingsRatePct: Int?,
+    val budgetSpentMinor: Long,
+    val budgetLimitMinor: Long?,
+    val budgetBreachDay: Int?,
+    val weeklyPace: WeeklyPaceSummary,
+    val topRisingCategory: String?,
+    val topRisingDeltaMinor: Long,
+    val topDroppingCategory: String?,
+    val topDroppingDeltaMinor: Long,
+    val outlier: CategoryOutlierInsight?,
+    val activeDebtRemainingMinor: Long,
+    val txCount: Int
+)
+
+data class CycleExpenseItem(
+    val date: LocalDate,
+    val categoryName: String,
+    val amountMinor: Long
+)
 
 @Immutable
 data class VeloInsights(
@@ -508,5 +564,176 @@ object InsightEngine {
         }
 
         return BudgetInsight.AllOnPace(count = active.size)
+    }
+
+    fun computeWeeklyPace(
+        cycleStart: LocalDate,
+        cycleEnd: LocalDate,
+        today: LocalDate,
+        expenses: List<CycleExpenseItem>,
+        cycleTargetMinor: Long,
+        excludedCategories: Set<String> = emptySet()
+    ): WeeklyPaceSummary {
+        val totalDays = (ChronoUnit.DAYS.between(cycleStart, cycleEnd).toInt() + 1).coerceAtLeast(1)
+        val controllable = expenses.filter { it.amountMinor > 0L && it.categoryName !in excludedCategories }
+        val ranges = listOf(
+            1 to minOf(7, totalDays),
+            8 to minOf(14, totalDays),
+            15 to minOf(21, totalDays),
+            22 to totalDays
+        )
+        val elapsedDay = when {
+            today.isBefore(cycleStart) -> 0
+            today.isAfter(cycleEnd) -> totalDays + 1
+            else -> ChronoUnit.DAYS.between(cycleStart, today).toInt() + 1
+        }
+
+        val weekStats = ranges.mapIndexed { idx, (startDay, endDay) ->
+            val days = (endDay - startDay + 1).coerceAtLeast(1)
+            val spent = controllable.filter { item ->
+                val dayNum = ChronoUnit.DAYS.between(cycleStart, item.date).toInt() + 1
+                dayNum in startDay..endDay
+            }.sumOf { it.amountMinor }
+            val target = if (cycleTargetMinor > 0L) {
+                (cycleTargetMinor * days.toLong()) / totalDays.toLong()
+            } else 0L
+            WeekSliceStat(
+                weekIndex = idx + 1,
+                days = days,
+                spentMinor = spent,
+                targetMinor = target,
+                isCurrent = elapsedDay in startDay..endDay,
+                isFuture = elapsedDay < startDay
+            )
+        }
+
+        val curIdx = weekStats.firstOrNull { it.isCurrent }?.weekIndex
+            ?: if (elapsedDay > totalDays) 4 else 1
+
+        val firstHalfDays = (weekStats[0].days + weekStats[1].days).coerceAtLeast(1)
+        val secondHalfDays = (weekStats[2].days + weekStats[3].days).coerceAtLeast(1)
+        val firstHalfSpent = weekStats[0].spentMinor + weekStats[1].spentMinor
+        val secondHalfSpent = weekStats[2].spentMinor + weekStats[3].spentMinor
+        val firstHalfDaily = firstHalfSpent / firstHalfDays.toLong()
+        val secondHalfDaily = secondHalfSpent / secondHalfDays.toLong()
+        val firstHalfTarget = weekStats[0].targetMinor + weekStats[1].targetMinor
+
+        val frontLoaded = when {
+            elapsedDay > totalDays && secondHalfDaily > 0L -> firstHalfDaily * 100L >= secondHalfDaily * 135L
+            elapsedDay >= 10 && firstHalfTarget > 0L -> firstHalfSpent * 100L >= firstHalfTarget * 125L
+            else -> false
+        }
+
+        return WeeklyPaceSummary(
+            weeks = weekStats,
+            currentWeekIndex = curIdx,
+            firstHalfDailyMinor = firstHalfDaily,
+            secondHalfDailyMinor = secondHalfDaily,
+            isFrontLoaded = frontLoaded
+        )
+    }
+
+    fun computeCycleRecap(
+        cycleKey: String,
+        cycleStart: LocalDate,
+        cycleEnd: LocalDate,
+        incomeMinor: Long,
+        expenseMinor: Long,
+        expenses: List<CycleExpenseItem>,
+        budgetLimitMinor: Long?,
+        excludedCategories: Set<String>,
+        prev3CategoryAvgMinor: Map<String, Long>,
+        prev3AvgSavingsRatePct: Int?,
+        activeDebtRemainingMinor: Long
+    ): CycleRecapSummary? {
+        if (expenses.size < 3 && incomeMinor <= 0L) return null
+        val net = incomeMinor - expenseMinor
+        val savingsRate = if (incomeMinor > 0L && incomeMinor >= expenseMinor * 0.25) {
+            ((net.toDouble() / incomeMinor.toDouble()) * 100.0).roundToInt().coerceIn(-100, 100)
+        } else null
+
+        val controllable = expenses
+            .filter { it.amountMinor > 0L && it.categoryName !in excludedCategories }
+            .sortedBy { it.date }
+        val budgetSpent = controllable.sumOf { it.amountMinor }
+
+        var breachDay: Int? = null
+        if (budgetLimitMinor != null && budgetLimitMinor > 0L && budgetSpent > budgetLimitMinor) {
+            var running = 0L
+            for (item in controllable) {
+                running += item.amountMinor
+                if (running > budgetLimitMinor) {
+                    breachDay = (ChronoUnit.DAYS.between(cycleStart, item.date).toInt() + 1).coerceAtLeast(1)
+                    break
+                }
+            }
+        }
+
+        val weekly = computeWeeklyPace(
+            cycleStart = cycleStart,
+            cycleEnd = cycleEnd,
+            today = cycleEnd.plusDays(1),
+            expenses = expenses,
+            cycleTargetMinor = budgetLimitMinor ?: budgetSpent,
+            excludedCategories = excludedCategories
+        )
+
+        val curByCat = expenses.groupBy { it.categoryName }.mapValues { (_, l) -> l.sumOf { it.amountMinor } }
+        val allCats = curByCat.keys + prev3CategoryAvgMinor.keys
+        val deltas = allCats.map { cat ->
+            val cur = curByCat[cat] ?: 0L
+            val avg = prev3CategoryAvgMinor[cat] ?: 0L
+            cat to (cur - avg)
+        }
+        val topRise = deltas.filter { it.second > 0L && it.first !in excludedCategories }
+            .maxByOrNull { it.second }
+            ?: deltas.filter { it.second > 0L }.maxByOrNull { it.second }
+        val topDrop = deltas.filter { it.second < 0L && it.first !in excludedCategories }
+            .minByOrNull { it.second }
+            ?: deltas.filter { it.second < 0L }.minByOrNull { it.second }
+
+        // Detect concentrated outlier transactions in the top discretionary category (or any category with >= 6 tx)
+        val outlier = controllable
+            .groupBy { it.categoryName }
+            .entries
+            .sortedByDescending { (_, list) -> list.sumOf { it.amountMinor } }
+            .firstNotNullOfOrNull { (cat, list) ->
+                if (list.size < 6) return@firstNotNullOfOrNull null
+                val catTotal = list.sumOf { it.amountMinor }
+                if (catTotal <= 0L) return@firstNotNullOfOrNull null
+                val sortedAmts = list.map { it.amountMinor }.sorted()
+                val median = sortedAmts[sortedAmts.size / 2].coerceAtLeast(1L)
+                val bigItems = list.filter { it.amountMinor >= median * 2L }.sortedByDescending { it.amountMinor }
+                if (bigItems.isEmpty() || bigItems.size > 5) return@firstNotNullOfOrNull null
+                val bigSum = bigItems.sumOf { it.amountMinor }
+                val share = ((bigSum.toDouble() / catTotal.toDouble()) * 100.0).roundToInt()
+                if (share < 25) return@firstNotNullOfOrNull null
+                CategoryOutlierInsight(
+                    categoryName = cat,
+                    itemCount = bigItems.size,
+                    itemsTotalMinor = bigSum,
+                    sharePct = share
+                )
+            }
+
+        return CycleRecapSummary(
+            cycleKey = cycleKey,
+            incomeMinor = incomeMinor,
+            expenseMinor = expenseMinor,
+            netMinor = net,
+            savingsRatePct = savingsRate,
+            prev3AvgSavingsRatePct = prev3AvgSavingsRatePct,
+            budgetSpentMinor = budgetSpent,
+            budgetLimitMinor = budgetLimitMinor,
+            budgetBreachDay = breachDay,
+            weeklyPace = weekly,
+            topRisingCategory = topRise?.first,
+            topRisingDeltaMinor = topRise?.second ?: 0L,
+            topDroppingCategory = topDrop?.first,
+            topDroppingDeltaMinor = abs(topDrop?.second ?: 0L),
+            outlier = outlier,
+            activeDebtRemainingMinor = activeDebtRemainingMinor.coerceAtLeast(0L),
+            txCount = expenses.size
+        )
     }
 }

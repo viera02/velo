@@ -258,6 +258,7 @@ class VeloRepository(
                     put("autoLog", r.autoLog)
                     put("note", r.note)
                     put("active", r.active)
+                    put("isVariable", r.isVariable)
                 })
             }
         }
@@ -285,6 +286,10 @@ class VeloRepository(
                     put("iconKey", g.iconKey)
                     put("colorHex", g.colorHex)
                     put("note", g.note)
+                    val linkedNames = g.linkedWalletIdSet().mapNotNull { walletsById[it]?.name }
+                    if (linkedNames.isNotEmpty()) {
+                        put("linkedWallets", JSONArray(linkedNames))
+                    }
                 })
             }
         }
@@ -469,7 +474,8 @@ class VeloRepository(
                     nextDueDateIso = o.optString("nextDueDateIso", LocalDate.now().toString()),
                     autoLog = o.optBoolean("autoLog", false),
                     note = o.optString("note", ""),
-                    active = o.optBoolean("active", true)
+                    active = o.optBoolean("active", true),
+                    isVariable = o.optBoolean("isVariable", false)
                 )
             )
         }
@@ -494,6 +500,15 @@ class VeloRepository(
         val goalsArr = root.optJSONArray("savings_goals") ?: JSONArray()
         for (i in 0 until goalsArr.length()) {
             val o = goalsArr.getJSONObject(i)
+            val linkedArr = o.optJSONArray("linkedWallets")
+            val linkedIds = buildList {
+                if (linkedArr != null) {
+                    for (j in 0 until linkedArr.length()) {
+                        val wName = linkedArr.optString(j, "").trim().lowercase()
+                        walletIdByName[wName]?.let { add(it) }
+                    }
+                }
+            }.distinct().sorted().joinToString(",")
             dao.insertGoal(
                 SavingsGoalEntity(
                     name = o.optString("name", "Goal"),
@@ -502,7 +517,8 @@ class VeloRepository(
                     targetDateIso = o.optString("targetDateIso", ""),
                     iconKey = o.optString("iconKey", "savings"),
                     colorHex = o.optLong("colorHex", 0xFF38BDF8),
-                    note = o.optString("note", "")
+                    note = o.optString("note", ""),
+                    linkedWalletIds = linkedIds
                 )
             )
         }
@@ -796,17 +812,25 @@ class VeloRepository(
 
     suspend fun deleteRecurring(item: RecurringEntity) = dao.deleteRecurring(item)
 
-    suspend fun logRecurringNow(item: RecurringEntity) {
+    suspend fun logRecurringNow(
+        item: RecurringEntity,
+        actualAmount: Long? = null,
+        walletIdOverride: Long? = null,
+        updateEstimate: Boolean = false
+    ) {
         val today = LocalDate.now()
         val wallets = dao.getWalletsOnce()
-        val targetWallet = wallets.firstOrNull { it.id == item.walletId } ?: wallets.firstOrNull()
+        val chosenWalletId = walletIdOverride ?: item.walletId
+        val targetWallet = wallets.firstOrNull { it.id == chosenWalletId } ?: wallets.firstOrNull()
+        val txAmount = (actualAmount ?: item.amount).coerceAtLeast(0L)
+        if (txAmount <= 0L) return
         dao.insertTransaction(
             TransactionEntity(
                 type = item.type,
-                amount = item.amount,
+                amount = txAmount,
                 currency = targetWallet?.currency ?: "VND",
                 categoryName = item.categoryName,
-                walletId = targetWallet?.id ?: item.walletId,
+                walletId = targetWallet?.id ?: chosenWalletId,
                 dateIso = today.toString(),
                 monthIso = today.toString().take(7),
                 note = item.note.ifBlank { item.title },
@@ -820,7 +844,14 @@ class VeloRepository(
             "yearly" -> next.plusYears(1)
             else -> next.plusMonths(1)
         }
-        dao.updateRecurring(item.copy(nextDueDateIso = advanced.toString()))
+        val updatedAmount = if (updateEstimate && item.isVariable) txAmount else item.amount
+        dao.updateRecurring(
+            item.copy(
+                amount = updatedAmount,
+                walletId = targetWallet?.id ?: item.walletId,
+                nextDueDateIso = advanced.toString()
+            )
+        )
         notifyWidgetUpdate()
     }
 
@@ -1230,7 +1261,8 @@ class VeloRepository(
             "yearly" -> next.plusYears(1)
             else -> next.plusMonths(1)
         }
-        dao.updateRecurring(bill.copy(nextDueDateIso = advanced.toString()))
+        val updatedEstimate = if (bill.isVariable && txAmount > 0L) txAmount else bill.amount
+        dao.updateRecurring(bill.copy(amount = updatedEstimate, nextDueDateIso = advanced.toString()))
         dao.updatePendingNotification(item.copy(status = "approved"))
         notifyWidgetUpdate()
     }
@@ -1265,7 +1297,7 @@ class VeloRepository(
             key.contains("vietcombank") || key.contains("vcb") -> listOf("vcb", "vietcombank")
             key.contains("mb") -> listOf("mb")
             key.contains("techcombank") || key.contains("tcb") -> listOf("tcb", "techcombank")
-            key.contains("tpbank") || key.contains("tpb") -> listOf("tpb", "tpbank")
+            key.contains("tpbank") || key.contains("tpb") || key.contains("tp bank") -> listOf("tpb", "tpbank", "tp bank")
             key.contains("momo") -> listOf("momo")
             key.contains("zalopay") || key.contains("zalo") -> listOf("zalo")
             key.contains("shopeepay") -> listOf("shopee")

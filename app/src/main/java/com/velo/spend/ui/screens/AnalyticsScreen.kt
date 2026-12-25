@@ -86,6 +86,7 @@ fun AnalyticsScreen(
     onShiftMonth: (Long) -> Unit = {},
     onInspectCategory: (String) -> Unit = {},
     onQuickAdd: () -> Unit = {},
+    onOpenCycleRecap: () -> Unit = {},
     onOpenGuide: () -> Unit = {},
     onDismissTip: () -> Unit = {}
 ) {
@@ -340,6 +341,77 @@ fun AnalyticsScreen(
         }
 
         // Unified Institutional 2x2 Key Metrics Bento Card
+        if (range == "month" && state.selectedCycleRecap != null) {
+            item(key = "analytics_recap_cta") {
+                val recap = state.selectedCycleRecap
+                val recapTitle = remember(recap.cycleKey, pdEnabled, pdDay, pdShift, locale, holidayCal) {
+                    PaydayCycle.formatCycleTitle(recap.cycleKey, pdEnabled, pdDay, pdShift, locale, holidayCal)
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                        .clickable { onOpenCycleRecap() },
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.recap_banner_title, recapTitle),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = if (recap.savingsRatePct != null && recap.netMinor >= 0L) {
+                                    stringResource(
+                                        R.string.recap_banner_saved,
+                                        if (hide) "••••" else formatCompactMoney(recap.netMinor, baseCurrency),
+                                        recap.savingsRatePct
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.recap_banner_spent,
+                                        if (hide) "••••" else formatCompactMoney(recap.expenseMinor, baseCurrency)
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = CircleShape
+                        ) {
+                            Text(
+                                text = stringResource(R.string.recap_open_btn),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (range == "month" && state.selectedWeeklyPace != null && scopedTxs.isNotEmpty()) {
+            item(key = "analytics_weekly_pace") {
+                WeeklyPaceCard(
+                    pace = state.selectedWeeklyPace,
+                    baseCurrency = baseCurrency,
+                    hide = hide
+                )
+            }
+        }
+
         item(key = "metrics") {
             VeloCard {
                 Row(

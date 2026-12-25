@@ -1,10 +1,12 @@
 package com.velo.spend
 
+import com.velo.spend.data.model.SavingsGoalEntity
 import com.velo.spend.data.util.BudgetInsight
 import com.velo.spend.data.util.BudgetStatusInput
 import com.velo.spend.data.util.CashflowCycleInput
 import com.velo.spend.data.util.CashflowInsight
 import com.velo.spend.data.util.CategoryDeltaInput
+import com.velo.spend.data.util.CycleExpenseItem
 import com.velo.spend.data.util.DayExpenseInput
 import com.velo.spend.data.util.HeatmapInsight
 import com.velo.spend.data.util.HomePaceInsight
@@ -13,10 +15,13 @@ import com.velo.spend.data.util.InsightTone
 import com.velo.spend.data.util.MoversInsight
 import com.velo.spend.data.util.NetWorthInsight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 class InsightEngineTest {
 
@@ -257,5 +262,79 @@ class InsightEngineTest {
             isCurrentCycle = true
         )
         assertEquals(BudgetInsight.AllOnPace(2), result)
+    }
+
+    @Test
+    fun weeklyPace_detectsFrontLoadedSpending() {
+        val start = LocalDate.of(2026, 11, 25)
+        val end = LocalDate.of(2026, 12, 24)
+        val expenses = listOf(
+            CycleExpenseItem(LocalDate.of(2026, 11, 26), "Food & Beverage", 2_600_000L),
+            CycleExpenseItem(LocalDate.of(2026, 12, 2), "Gifts & Donations", 3_800_000L),
+            CycleExpenseItem(LocalDate.of(2026, 12, 10), "Food & Beverage", 1_500_000L),
+            CycleExpenseItem(LocalDate.of(2026, 12, 20), "Food & Beverage", 1_200_000L),
+            // Excluded fixed category should be ignored
+            CycleExpenseItem(LocalDate.of(2026, 11, 25), "Family", 5_000_000L)
+        )
+        val pace = InsightEngine.computeWeeklyPace(
+            cycleStart = start,
+            cycleEnd = end,
+            today = LocalDate.of(2026, 12, 25),
+            expenses = expenses,
+            cycleTargetMinor = 10_000_000L,
+            excludedCategories = setOf("Family", "Repayment")
+        )
+        assertEquals(4, pace.weeks.size)
+        assertEquals(2_600_000L, pace.weeks[0].spentMinor)
+        assertEquals(3_800_000L, pace.weeks[1].spentMinor)
+        assertTrue(pace.isFrontLoaded)
+        assertTrue(pace.firstHalfDailyMinor > pace.secondHalfDailyMinor)
+    }
+
+    @Test
+    fun cycleRecap_findsBudgetBreachDayAndCategoryOutliers() {
+        val start = LocalDate.of(2026, 11, 25)
+        val end = LocalDate.of(2026, 12, 24)
+        val expenses = mutableListOf(
+            CycleExpenseItem(LocalDate.of(2026, 11, 25), "Family", 5_000_000L),
+            CycleExpenseItem(LocalDate.of(2026, 11, 26), "Food & Beverage", 460_000L),
+            CycleExpenseItem(LocalDate.of(2026, 12, 2), "Gifts & Donations", 5_000_000L),
+            CycleExpenseItem(LocalDate.of(2026, 12, 8), "Rentals", 4_500_000L),
+            CycleExpenseItem(LocalDate.of(2026, 12, 11), "Food & Beverage", 450_000L)
+        )
+        // Add 10 normal meals of 60k each -> median 60k; two 450k+ dinners are >= 2x median and > 50% of F&B
+        for (d in 1..10) {
+            expenses.add(CycleExpenseItem(LocalDate.of(2026, 12, d), "Food & Beverage", 60_000L))
+        }
+        val recap = InsightEngine.computeCycleRecap(
+            cycleKey = "2026-12",
+            cycleStart = start,
+            cycleEnd = end,
+            incomeMinor = 27_000_000L,
+            expenseMinor = expenses.sumOf { it.amountMinor },
+            expenses = expenses,
+            budgetLimitMinor = 10_000_000L,
+            excludedCategories = setOf("Family"),
+            prev3CategoryAvgMinor = mapOf("Food & Beverage" to 1_000_000L, "Shopping" to 2_000_000L),
+            prev3AvgSavingsRatePct = 20,
+            activeDebtRemainingMinor = 7_500_000L
+        )
+        assertNotNull(recap)
+        assertEquals(14, recap!!.budgetBreachDay) // Dec 8 is day 14 (cumulative crosses 10M on Dec 8)
+        assertEquals("Gifts & Donations", recap.topRisingCategory)
+        assertEquals("Shopping", recap.topDroppingCategory)
+        assertNotNull(recap.outlier)
+        assertEquals("Food & Beverage", recap.outlier!!.categoryName)
+        assertEquals(2, recap.outlier!!.itemCount)
+        assertTrue(recap.outlier!!.sharePct >= 50)
+        assertEquals(7_500_000L, recap.activeDebtRemainingMinor)
+    }
+
+    @Test
+    fun savingsGoal_linkedWalletIdSet_parsesCleanly() {
+        val g = SavingsGoalEntity(name = "Saving", targetAmount = 50_000_000L, linkedWalletIds = "2, 3, 6, bad, 0")
+        assertEquals(setOf(2L, 3L, 6L), g.linkedWalletIdSet())
+        val unlinked = SavingsGoalEntity(name = "Manual", targetAmount = 10_000_000L, linkedWalletIds = "")
+        assertFalse(unlinked.linkedWalletIdSet().isNotEmpty())
     }
 }

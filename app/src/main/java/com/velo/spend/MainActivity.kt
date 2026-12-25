@@ -87,9 +87,11 @@ import com.velo.spend.ui.components.GuideSection
 import com.velo.spend.ui.components.formatMoney
 import com.velo.spend.ui.screens.AddTransactionSheet
 import com.velo.spend.ui.screens.AnalyticsScreen
+import com.velo.spend.ui.screens.CycleRecapSheet
 import com.velo.spend.ui.screens.DashboardScreen
 import com.velo.spend.ui.screens.LockScreen
 import com.velo.spend.ui.screens.OnboardingScreen
+import com.velo.spend.ui.screens.PaydaySplitSheet
 import com.velo.spend.ui.screens.PendingAlertsSheet
 import com.velo.spend.ui.screens.PlanningScreen
 import com.velo.spend.ui.screens.SettingsScreen
@@ -311,6 +313,8 @@ private fun VeloMainScaffold(
     var prefillWalletId by remember { mutableStateOf<Long?>(null) }
     var activeGuideSection by remember { mutableStateOf<GuideSection?>(null) }
     var pendingStaleAdjCleanup by remember { mutableStateOf<BalanceSyncHelper.StaleAdjustmentMatch?>(null) }
+    var activeRecap by remember { mutableStateOf<com.velo.spend.data.util.CycleRecapSummary?>(null) }
+    var showPaydaySplitSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.settingsLoaded, state.settings.autoCheckUpdates) {
         if (state.settingsLoaded && state.settings.autoCheckUpdates) {
@@ -401,7 +405,10 @@ private fun VeloMainScaffold(
                     onOpenGuide = { activeGuideSection = GuideSection.HOME },
                     updateState = updateState,
                     onOpenUpdateDialog = { showUpdateDialog = true },
-                    onDismissUpdateBanner = viewModel::dismissUpdateBanner
+                    onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+                    onOpenCycleRecap = { activeRecap = state.lastCompletedCycleRecap },
+                    onDismissCycleRecap = viewModel::dismissCycleRecap,
+                    onOpenPaydaySplit = { showPaydaySplitSheet = true }
                 )
                 "tx" -> TransactionsScreen(
                     state = state,
@@ -450,6 +457,7 @@ private fun VeloMainScaffold(
                         addInitialType = "expense"
                         showAddSheet = true
                     },
+                    onOpenCycleRecap = { activeRecap = state.selectedCycleRecap },
                     onOpenGuide = { activeGuideSection = GuideSection.REPORTS },
                     onDismissTip = { viewModel.dismissFeatureTip("reports") }
                 )
@@ -476,6 +484,7 @@ private fun VeloMainScaffold(
                     onSaveGoal = viewModel::saveGoal,
                     onDeleteGoal = viewModel::deleteGoal,
                     onContributeGoal = viewModel::contributeGoal,
+                    onOpenPaydaySplit = { showPaydaySplitSheet = true },
                     onOpenGuide = { activeGuideSection = GuideSection.PLAN },
                     onDismissTip = { viewModel.dismissFeatureTip("plan") }
                 )
@@ -855,6 +864,26 @@ private fun VeloMainScaffold(
                 }
             )
         }
+    }
+
+    activeRecap?.let { recap ->
+        CycleRecapSheet(
+            recap = recap,
+            state = state,
+            onDismiss = { activeRecap = null }
+        )
+    }
+
+    if (showPaydaySplitSheet) {
+        PaydaySplitSheet(
+            state = state,
+            onDismiss = { showPaydaySplitSheet = false },
+            onTransferNow = { fromId, toId, amount, note ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.logPaydayTransfer(fromId, toId, amount, note)
+                Toast.makeText(ctx, ctx.getString(R.string.toast_payday_transfer_logged), Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 
     if (showUpdateDialog) {
